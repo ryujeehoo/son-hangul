@@ -24,6 +24,9 @@ class Style:
     habits: Habits | None = None
     pen: str | None = None
     line_height: float | None = None
+    flow: float | None = None
+    tidy: float | None = None
+    flex: float | None = None  # 필압에 따라 획 굵기가 변하는 정도
 
 
 # 나란히 놓았을 때 차이가 보이도록 버릇을 --habit 의 기본 세기보다 세게 준다.
@@ -32,10 +35,11 @@ STYLES: dict[str, Style] = {
     for s in [
         Style("basic", "기본"),
         Style("neat", "단정하게", messiness=0.3, wobble=0.0),
-        # 줄과 크기는 일정하고 획만 조금씩 다른 글씨. 회사 편지처럼 격식 있는 글에 맞춘다.
-        Style("jeongja", "정자 펜글씨", font="jeongja", messiness=1.3, wobble=0.5, line_height=1.75),
-        Style("brush", "붓글씨", font="butgeulssi", messiness=1.6, wobble=0.5, line_height=1.75),
-        Style("casual", "편하게 흘려서", messiness=2.8, wobble=2.2),
+        # 반듯한 표본만 골라 기운 획을 바로잡고 간격을 고르게. 모양은 여전히 쓸 때마다 다르다.
+        Style("tidy", "아주 단정하게", messiness=0.2, wobble=0.0, tidy=1.0, line_height=1.7),
+        # 잘 쓰는 사람이 살짝 흘려 쓴 글씨: 줄은 곧고, 획은 이어지고, 힘을 주고 뺀 자국이 보인다.
+        Style("flow", "살짝 흘려서", messiness=0.6, wobble=0.25, flow=0.8, flex=0.75, habits=Habits(slant=0.10)),
+        Style("casual", "편하게", messiness=2.8, wobble=2.2),
         Style("slanted", "오른쪽으로 눕혀서", habits=Habits(slant=0.32)),
         Style("narrow", "길쭉하게", habits=Habits(width=0.76)),
         Style("fountain", "만년필로", pen="fountain"),
@@ -48,8 +52,11 @@ STYLES: dict[str, Style] = {
 def apply_style(key: str, style: HandStyle, pen: Pen) -> tuple[HandStyle, Pen]:
     """스타일이 정해 둔 값만 바꾸고 나머지는 그대로 둔다."""
     s = STYLES[key]
-    given = {k: getattr(s, k) for k in ("font", "messiness", "wobble", "habits", "line_height")}
-    return replace(style, **{k: v for k, v in given.items() if v is not None}), get_pen(s.pen) if s.pen else pen
+    given = {k: getattr(s, k) for k in ("font", "messiness", "wobble", "habits", "line_height", "flow", "tidy")}
+    pen = get_pen(s.pen) if s.pen else pen
+    if s.flex is not None:
+        pen = replace(pen, flex=s.flex)
+    return replace(style, **{k: v for k, v in given.items() if v is not None}), pen
 
 
 def render_versions(content, style: HandStyle, pen: Pen, options: PageOptions) -> list[tuple[str, str, Page]]:

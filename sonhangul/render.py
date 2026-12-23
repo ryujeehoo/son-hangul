@@ -45,6 +45,8 @@ class HandStyle:
     habits: Habits = field(default_factory=Habits)  # 필체 버릇
     seed: int | None = None
     slant: float | None = None  # 글 전체 기울임. None 이면 시드로 정한다(같은 사람이 쓴 여러 장은 같은 값으로).
+    tidy: float = 0.0  # 실제 획으로 쓸 때 반듯한 정도. 1 이면 반듯한 표본만 골라 기운 획을 바로잡고 간격을 고르게 한다
+    flow: float = 0.0  # 실제 획으로 쓸 때 이어 쓴 정도. 0 = 고루 섞음, 1 = 획을 이어 쓴 표본 위주로 부드럽게
 
 
 @dataclass

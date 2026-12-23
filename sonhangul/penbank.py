@@ -30,7 +30,7 @@ DATA_URL = (
 ATTRIBUTION = (
     "Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0"
 )
-BANK_VERSION = 3
+BANK_VERSION = 4
 CHOICES = Path(__file__).parent / "data" / "readable.json"
 
 

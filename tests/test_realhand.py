@@ -7,7 +7,7 @@ from sonhangul import cli, penbank
 from sonhangul.batch import sign
 from sonhangul.ink import get_pen
 from sonhangul.page import PageOptions, letter, render_page
-from sonhangul.realhand import RealHand, compose_glyph, smooth
+from sonhangul.realhand import RealHand, compose_glyph, lean, smooth, soften, straighten
 from sonhangul.render import HandStyle, Paragraph, layout_text
 from sonhangul.strokesplit import _C0, _J0, _T0, _complete, _drop_period, align, split_jamo
 
@@ -119,6 +119,26 @@ def test_neighbours_do_not_overlap_and_spaces_are_wider(bank):
     assert far > near + 15
 
 
+def test_flow_prefers_joined_strokes(bank):
+    joined = {"strokes": [np.concatenate(GA)], "split": None}
+    bank["가"] = bank["가"][:4] + [joined] * 4
+    hand = RealHand(np.random.default_rng(1), 0.6, flow=0.8)
+    assert all(len(hand.pick("가")["strokes"]) == 1 for _ in range(10))
+
+
+def test_tidy_levels_tilted_strokes():
+    tilted = [np.array([[0, 0.2, 1], [1, 0, 1]], float), np.array([[0.5, 0.2, 1], [0.6, 1.2, 1]], float)]
+    before, after = lean(tilted), lean(straighten(tilted, 0.75))
+    assert abs(after[0]) < 0.5 * abs(before[0]) and abs(after[1]) < 0.5 * abs(before[1])
+
+
+def test_soften_keeps_both_ends():
+    s = np.array([[0, 0, 1], [0.5, 0, 1], [0.5, 0.5, 1], [1, 0.5, 1]], float)
+    q = soften(s, 0.8)
+    assert np.allclose(q[0], s[0]) and np.allclose(q[-1], s[-1])
+    assert np.hypot(*(q[:, :2] - [0.5, 0]).T).min() > 0.005, "모서리는 둥글어진다"
+
+
 def test_digits_and_marks_are_drawn(bank):
     layout = layout_text([Paragraph("2026. 12. 23. (가) 50%")], HandStyle(font="real", size=40, seed=1), width=1200)
     assert not layout.missing
@@ -196,10 +216,10 @@ def test_cli_style_and_explicit_values(bank, font):
     assert (neat.messiness, neat.wobble) == (0.3, 0.0)
     mixed = built("--style", "neat", "--wobble", "2")[0]
     assert (mixed.messiness, mixed.wobble) == (0.3, 2.0), "직접 준 값이 우선한다"
-    formal = built("--style", "jeongja")[0]
-    assert (formal.font, formal.line_height) == ("jeongja", 1.75)
-    assert built("--style", "brush")[0].font == "butgeulssi"
-    assert built("--style", "brush", "--font", font)[0].font == font
+    flowing, flowing_pen = built("--style", "flow")
+    assert flowing.flow > 0 and flowing.wobble < 0.5, "흘려 써도 줄은 곧다"
+    assert flowing_pen.flex > 0.5, "힘을 주고 뺀 자국"
+    assert built("--style", "neat", "--font", font)[0].font == font
     assert built("--style", "fountain")[1].key == "fountain"
     assert built("--style", "fountain", "--pen", "pencil")[1].key == "pencil"
     assert built("--style", "big-cho")[0].habits.cho > 1

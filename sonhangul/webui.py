@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from .compose import Recipient, compose
@@ -10,18 +11,18 @@ from .config import Settings, load_env
 from .errors import SonError
 from .export import save_pdf, save_png
 from .fonts import DEFAULT_FONT, FONTS, REAL_FONT, REAL_NAME
-from .habits import PRESETS, get_habits
+from .habits import PRESETS, Habits, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
 from .paper import DEFAULT_PAPER, PAPERS
 from .render import HandStyle
-from .versions import STYLES
+from .versions import STYLES, apply_style
 
 FREE_SIZE = "자유(글 길이에 맞춤)"
 
 
 def make_page(text, to, sender, font, pen, paper, page_name, size_mm, messiness, seed,
-              habit=None, wobble=1.0, dpi=200):
+              habit=None, wobble=1.0, look="basic", dpi=200):
     """화면에서 고른 값으로 한 장을 그린다. UI 없이도 부를 수 있게 따로 둔다."""
     text = (text or "").strip()
     if not text:
@@ -33,12 +34,12 @@ def make_page(text, to, sender, font, pen, paper, page_name, size_mm, messiness,
     else:
         width, height, valign = mm_to_px(150, dpi), None, "top"
     habits = get_habits(",".join(habit) if habit else "none", int(seed))
-    style = HandStyle(
-        font=font, size=size, messiness=float(messiness), wobble=float(wobble), habits=habits, seed=int(seed)
-    )
+    style, styled_pen = apply_style(look or "basic", HandStyle(size=size, seed=int(seed)), get_pen(pen))
+    style = replace(style, font=font, messiness=float(messiness), wobble=float(wobble),
+                    habits=style.habits if habits == Habits() else habits)
     options = PageOptions(width=width, height=height, paper=paper, valign=valign, dpi=dpi)
     content = letter(text, to=(to or "").strip() or None, sender=(sender or "").strip() or None)
-    return render_page(content, style, get_pen(pen), options)
+    return render_page(content, style, styled_pen if pen == DEFAULT_PEN else get_pen(pen), options)
 
 
 def suggest(name, relation, traits, request, tone, length, sender):
@@ -102,8 +103,8 @@ def build():
                 paper = gr.Dropdown([(p.name, k) for k, p in PAPERS.items()], value=DEFAULT_PAPER, label="종이")
                 page_name = gr.Dropdown([FREE_SIZE, *PAGE_SIZES_MM], value="a6", label="용지")
                 size_mm = gr.Slider(3, 12, value=6.5, step=0.5, label="글씨 크기(mm)")
-                look = gr.Radio([(STYLES[k].name, k) for k in ("basic", "neat", "jeongja", "brush", "casual")], value="basic",
-                                label="스타일(고르면 아래 글씨체와 두 값이 바뀝니다)")
+                look = gr.Radio([(STYLES[k].name, k) for k in ("basic", "neat", "tidy", "flow", "casual")], value="basic",
+                                label="스타일(고르면 흐트러짐과 줄 흔들림이 알맞게 바뀝니다)")
                 habit = gr.Dropdown(
                     [("어떤 한 사람(시드로 정함)", "random"), *[(name, key) for key, (name, _) in PRESETS.items() if key != "none"]],
                     value=[], multiselect=True, label="필체 버릇(여러 개 겹칠 수 있음)",
@@ -117,11 +118,11 @@ def build():
                 files = gr.Files(label="내려받기(PNG, PDF)")
                 note = gr.Markdown()
 
-        inputs = [text, to, sender, font, pen, paper, page_name, size_mm, messiness, seed, habit, wobble]
+        inputs = [text, to, sender, font, pen, paper, page_name, size_mm, messiness, seed, habit, wobble, look]
         render_btn.click(on_render, inputs, [image, files, note])
         look.change(
-            lambda k: (STYLES[k].font or DEFAULT_FONT, *(1.0 if v is None else v for v in (STYLES[k].messiness, STYLES[k].wobble))),
-            look, [font, messiness, wobble],
+            lambda k: tuple(1.0 if v is None else v for v in (STYLES[k].messiness, STYLES[k].wobble)),
+            look, [messiness, wobble],
         )
         suggest_btn.click(on_suggest, [name, relation, traits, request, tone, length, sender], [picks, text])
         picks.change(lambda v: v or gr.skip(), picks, text)

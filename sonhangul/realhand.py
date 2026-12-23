@@ -66,6 +66,50 @@ def smooth(s: np.ndarray, step: float) -> np.ndarray:
     return np.vstack(out)
 
 
+def soften(s: np.ndarray, amount: float) -> np.ndarray:
+    """획의 모서리를 둥글린다. 양 끝은 그대로 두어 획 길이와 만나는 자리가 달라지지 않는다."""
+    if len(s) < 4 or amount <= 0:
+        return s
+    step = np.hypot(np.diff(s[:, 0]), np.diff(s[:, 1]))
+    t = np.r_[0.0, np.cumsum(step)]
+    if t[-1] < 0.12:
+        return s
+    n = max(5, int(t[-1] / 0.035))
+    u = np.linspace(0, t[-1], n)
+    q = np.stack([np.interp(u, t, s[:, k]) for k in range(3)], axis=1)
+    for _ in range(max(1, round(3 * amount))):
+        q[1:-1] = 0.5 * q[1:-1] + 0.25 * (q[:-2] + q[2:])
+    return q
+
+
+def lean(strokes: list[np.ndarray]) -> tuple[float, float]:
+    """글자에서 (가로획이 기운 정도, 세로획이 기운 정도)를 잰다. 가로획은 dy/dx, 세로획은 dx/dy. 반듯하면 0."""
+    d = np.concatenate([np.diff(s[:, :2], axis=0) for s in strokes if len(s) > 1])
+    flat = np.abs(d[:, 0]) > 2.5 * np.abs(d[:, 1])
+    steep = np.abs(d[:, 1]) > 2.5 * np.abs(d[:, 0])
+
+    def mean(num, den, pick):  # 긴 획일수록 무겁게 본다
+        length = np.abs(den[pick])
+        return float(np.sum(num[pick] * np.sign(den[pick])) / length.sum()) if length.sum() > 0.25 else 0.0
+
+    return mean(d[:, 1], d[:, 0], flat), mean(d[:, 0], d[:, 1], steep)
+
+
+def straighten(strokes: list[np.ndarray], amount: float) -> list[np.ndarray]:
+    """기운 가로획과 세로획을 amount 만큼 바로 세운다. 획의 모양과 떨림은 그대로 남는다."""
+    a, b = lean(strokes)
+    a, b = np.clip(a, -0.3, 0.3) * amount, np.clip(b, -0.3, 0.3) * amount
+    lo, hi = _bbox(strokes)
+    cx, cy = (lo + hi) / 2
+    out = []
+    for s in strokes:
+        q = np.array(s, dtype=float)
+        x, y = q[:, 0] - cx, q[:, 1] - cy
+        q[:, 0], q[:, 1] = x - b * y + cx, y - a * x + cy
+        out.append(q)
+    return out
+
+
 def _bbox(strokes):
     p = np.concatenate(strokes)
     return p[:, :2].min(axis=0), p[:, :2].max(axis=0)
@@ -119,7 +163,10 @@ def compose_glyph(ch: str, glyphs: dict) -> dict | None:
 
 
 class RealHand:
-    def __init__(self, rng: np.random.Generator, messiness: float):
+    def __init__(self, rng: np.random.Generator, messiness: float, flow: float = 0.0, tidy: float = 0.0):
+        self.flow = flow
+        self.tidy = tidy
+        self.sorted: dict[str, list[dict]] = {}
         bank = load_bank()
         self.glyphs = bank["glyphs"]
         self.weak = bank.get("weak", set())
@@ -142,6 +189,10 @@ class RealHand:
             if ch not in self.made:
                 self.made[ch] = compose_glyph(ch, self.glyphs) or self._mark(ch)
             return self.made[ch]
+        if self.tidy > 0:
+            samples = self._straight(ch, samples)
+        elif self.flow > 0:
+            samples = self._joined(ch, samples)
         if self.messiness <= 0:
             return samples[0]
         # 단정한 글씨도 줄과 크기만 고를 뿐 글자 모양은 쓸 때마다 다르다. 표본을 너무 줄이면 도장처럼 보인다.
@@ -152,6 +203,25 @@ class RealHand:
         used.append(i)
         del used[: max(0, len(used) - pool // 2)]  # 바로 앞에 쓴 모양이 또 나오지 않게
         return samples[i]
+
+    def _joined(self, ch: str, samples: list[dict]) -> list[dict]:
+        """획을 이어 쓴(획수가 적은) 표본만 남긴다. 모두 읽히는 것으로 확인된 표본이라 흘려도 알아볼 수 있다."""
+        if ch not in self.sorted:
+            order = sorted(samples, key=lambda s: len(s["strokes"]))
+            limit = len(order[min(3, len(order) - 1)]["strokes"])
+            self.sorted[ch] = [s for s in order if len(s["strokes"]) <= limit][: max(4, round(len(order) * (1 - 0.5 * self.flow)))]
+        return self.sorted[ch]
+
+    def _straight(self, ch: str, samples: list[dict]) -> list[dict]:
+        """가장 반듯한 표본 몇 개만 남긴다: 획이 덜 기울고, 높이와 폭이 보통에 가깝고, 이어 쓰지 않은 것."""
+        if ch not in self.sorted:
+            size = np.array([np.ptp(np.concatenate(s["strokes"])[:, :2], axis=0) for s in samples])
+            count = np.array([len(s["strokes"]) for s in samples])
+            tilt = np.array([sum(np.abs(lean(s["strokes"]))) for s in samples])
+            odd = np.abs(size / np.median(size, axis=0) - 1).sum(axis=1)
+            order = np.argsort(2.0 * tilt + odd + 0.12 * np.maximum(0, np.median(count) - count), kind="stable")
+            self.sorted[ch] = [samples[i] for i in order[: max(4, len(order) // 3)]]
+        return self.sorted[ch]
 
     def _mark(self, ch: str) -> dict | None:
         if ch in _MARKS:
@@ -217,7 +287,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
     top, right, bottom, left = margin
     max_w = width - left - right
     line_h = style.line_height * size
-    hand = RealHand(rng, m)
+    hand = RealHand(rng, m, style.flow, style.tidy)
     track = (style.tracking + habits.spacing) / EM
     slant = habits.slant if habits.slant is not None else (style.slant if style.slant is not None else 0.0)
     calm = {"cho": 1.0, "jung": 1.0, "jong": 1.0}
@@ -233,7 +303,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
             if ch not in widths:
                 samples = hand.glyphs.get(ch) or [compose_glyph(ch, hand.glyphs) or hand._mark(ch)]
                 w = [float(np.concatenate(g.get("strokes") or g["contours"])[:, 0].max()) for g in samples if g]
-                widths[ch] = (float(np.median(w)) + 0.03) * habits.width + track if w else 0.4
+                widths[ch] = (float(np.median(w)) + 0.03 + 0.05 * style.tidy) * habits.width + track if w else 0.4
             total += widths[ch]
         return total * unit
 
@@ -273,6 +343,8 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
                 continue
             is_stroke = "strokes" in sample
             shapes = _apply_habits(ch, sample, habits, calm) if is_stroke else sample["contours"]
+            if is_stroke and style.tidy > 0 and decompose(ch):
+                shapes = straighten(shapes, 0.75 * style.tidy)
             hangul = decompose(ch) is not None
             pts = np.concatenate(shapes)
             # 표본이 줄에서 오르내린 정도는 그대로 두되, 기본값에서는 절반쯤으로 눌러 줄을 맞춘다.
@@ -282,12 +354,13 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
             if hangul:  # 유난히 크거나 작은 표본은 흐트러짐이 작을수록 보통 크기로 당긴다
                 h = float(np.ptp(pts[:, 1]))
                 ref = _typical_height(ch, hand)
+                ref *= (1.0 / ref) ** (0.35 * style.tidy)  # 글자마다 다른 높이도 조금 고르게
                 k = (ref / max(h, 1e-6)) ** (1 - min(1.0, 0.5 * m))
             elif is_stroke and ch in _MARKS and m > 0:
                 k = 1 + rng.normal(0, 0.03) * m
             out = []
             for s in shapes:
-                q = np.array(s, dtype=float)
+                q = soften(np.array(s, dtype=float), style.flow) if is_stroke else np.array(s, dtype=float)
                 q[:, 1] = (q[:, 1] - settle) * k
                 q[:, 0] = q[:, 0] * k * habits.width - slant * q[:, 1]
                 out.append(q)
@@ -304,7 +377,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
                     x += prev_w + 0.07
                 else:
                     loose = 0.05 if ch in _MARKS or before_mark else 0.0  # 숫자는 붙여 쓰면 읽기 어렵다
-                    x += _advance(prev, dense, prev_w, GAP + loose + rng.normal(0, 0.02) * m) + track
+                    x += _advance(prev, dense, prev_w, GAP + loose + 0.05 * style.tidy + rng.normal(0, 0.02) * m) + track
             items.append((ch, out, is_stroke, x))
             prev, prev_w, gap = dense, w, 0.0
             before_mark = ch in _MARKS

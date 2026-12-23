@@ -37,19 +37,18 @@ handwrite render "올해도 고마웠어요." --font nanum-pen -o font.png   # �
 |---|---|---|
 | `basic` | 자연스러운 실제 손글씨 (기본) | 개인적인 카드, 쪽지 |
 | `neat` | 실제 손글씨, 줄이 곧고 크기가 고름 | 직원·고객 카드 |
-| `jeongja` | **정자 펜글씨.** 줄과 크기는 일정하고 획만 조금씩 다름 | 회사 공식 편지, 사과문 |
-| `brush` | **붓글씨.** 힘 있고 반듯함 | 감사장, 초대장, 새해 인사 |
-| `casual`, `slanted`, `narrow`, `fountain`, `big-cho`, `small-vowel` | 흘려서, 눕혀서, 길쭉하게, 만년필, 자음 크게, 모음 짧게 | 취향대로 |
+| `tidy` | 실제 손글씨, 반듯한 글자만 골라 기운 획을 바로잡고 간격을 고르게 함 | 회사 공식 편지, 이름이 중요한 카드 |
+| `flow` | 실제 손글씨, 잘 쓰는 사람이 살짝 흘려 쓴 느낌. 줄은 곧고 획이 이어짐 | 감사 편지, 초대장 |
+| `casual`, `slanted`, `narrow`, `fountain`, `big-cho`, `small-vowel` | 편하게, 눕혀서, 길쭉하게, 만년필, 자음 크게, 모음 짧게 | 취향대로 |
 
 ```bash
-handwrite render "진심으로 감사드립니다." --style jeongja --page a6 -o card.pdf
-handwrite batch --messages out/messages.csv --style brush --page a6 -o out
+handwrite render "진심으로 감사드립니다." --style flow --page a6 -o card.pdf
+handwrite batch --messages out/messages.csv --style tidy --page a6 -o out
 ```
 
 ![네 가지 스타일](docs/samples/styles.jpg)
 
-글자가 제대로 읽히는지 외부 판독기로 재 보니 잘못 읽힌 글자가 `jeongja` 0.5%, `brush` 0.6%, 실제 손글씨(`basic`) 1.7% 였습니다(판독기 자체 실수 포함, [측정](docs/handwriting-analysis.md)). **틀리면 안 되는 글에는 `jeongja` 나 `brush` 를 권합니다.**
-이 둘은 폰트(SIL OFL)를 바탕으로 해서 인쇄물에 출처를 표시할 의무도 없습니다. 회사에서 대량으로 쓰기에 가장 편합니다.
+편지 문장 24줄을 써서 외부 판독기로 읽혀 보니 `basic`, `neat`, `tidy` 는 0.8%, `flow` 는 1.2% 가 잘못 읽혔습니다. 같은 판독기가 손글씨 폰트도 0.9~1.4% 틀리게 읽으므로 폰트만큼 읽힌다는 뜻이지, 틀린 글자가 전혀 없다는 뜻은 아닙니다. 알아보기 어려울 수 있는 글자가 들어가면 화면과 `report.csv` 에 알려 줍니다([자세히](docs/handwriting-analysis.md)). 대량으로 인쇄하기 전에는 몇 장을 눈으로 확인하세요.
 
 ### 여러 버전으로 뽑아 고르기
 
@@ -57,7 +56,7 @@ handwrite batch --messages out/messages.csv --style brush --page a6 -o out
 handwrite render "올해도 고마웠어요." --to "하늘 님께" --from "서연 드림" --page a6 --landscape --paper plain --versions -o card.png
 ```
 
-같은 글을 아래 스타일 10가지로 모두 씁니다. 하나씩 따로 저장하고, 한 장에 모은 `card_all.png` 도 만듭니다.
+같은 글을 위 스타일 10가지로 모두 씁니다. 하나씩 따로 저장하고, 한 장에 모은 `card_all.png` 도 만듭니다.
 
 ![여러 버전](docs/samples/versions.jpg)
 
@@ -233,7 +232,7 @@ save_pdf([page], "card.pdf")
 
 - 됩니다: 한글·영문·숫자·문장부호 렌더링, 펜 6종, 종이 7종, PNG/PDF/텍스처 내보내기, 명단 일괄 처리, 웹 화면.
 - AI 문구 생성은 2026-11-16 에 실제 NVIDIA API 로 명단 5명을 끝까지 돌려 확인했습니다. 무료 API 라 모델과 시간대에 따라 한 번에 몇 초에서 몇 분까지 걸립니다.
-- 글씨체는 실제 손글씨(`real`) 하나와 아래 폰트 9종 안에서 고릅니다. **내 글씨체를 흉내 내는 기능은 아직 없습니다.** 조사한 내용과 다음 계획은 [`docs/research.md`](docs/research.md)에 있습니다.
+- 글씨체는 실제 손글씨(`real`) 하나와 아래 폰트 7종 안에서 고릅니다. **내 글씨체를 흉내 내는 기능은 아직 없습니다.** 조사한 내용과 다음 계획은 [`docs/research.md`](docs/research.md)에 있습니다.
 - 폰트에 없는 글자(이모지, 일부 특수문자)는 건너뛰고 경고합니다. Gaegu 는 자주 쓰는 2,350자만 있어서 나머지 글자는 다른 폰트로 채웁니다.
 - 글자를 이어 쓰는 흘림체, 획 순서에 따른 잉크 변화는 표현하지 못합니다(폰트 윤곽선에는 획 순서가 없습니다).
 - 버릇은 자모의 크기와 위치만 바꿉니다. ㄹ을 흘려 쓰는 식의 자모 모양 버릇은 없습니다. 획이 서로 붙은 글자(폰트에 따라 14~26%)는 자모를 정확히 가르지 못해 버릇이 덜 정확하게 들어갑니다.
@@ -245,8 +244,6 @@ save_pdf([page], "card.pdf")
 
 | 이름 | 폰트 | 느낌 |
 |---|---|---|
-| `jeongja` | Gowun Dodum | 또박또박 쓴 정자 펜글씨 |
-| `butgeulssi` | Song Myung | 힘 있고 반듯한 붓글씨 |
 | `nanum-pen` | Nanum Pen Script | 빠르게 흘려 쓴 펜 글씨 |
 | `nanum-brush` | Nanum Brush Script | 붓펜 |
 | `gaegu` | Gaegu | 동글동글한 메모 글씨 |
