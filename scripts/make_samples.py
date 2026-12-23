@@ -57,6 +57,11 @@ def main() -> None:
                        PageOptions(width=w, height=h, paper="plain", valign="center", dpi=150))
     save_jpg(card.image, "card.jpg")
 
+    # 실제 획으로 쓴 카드 (획 자료: penbank.ATTRIBUTION, CC BY-SA 4.0)
+    real = render_page(paras, HandStyle(font="real", size=40, seed=21), get_pen("gel"),
+                       PageOptions(width=w, height=h, paper="plain", valign="center", dpi=150))
+    save_jpg(real.image, "real.jpg")
+
     # 인쇄용 PDF (흰 바탕, 300dpi)
     w, h = page_pixels("a6", 300, landscape=True)
     printable = render_page(paras, HandStyle(size=72, seed=21), get_pen("gel"),

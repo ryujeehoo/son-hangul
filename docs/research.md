@@ -25,6 +25,7 @@
 - [AI Hub](https://aihub.or.kr/web-nas/aihub21/files/sample/intro/Q&A%20%EC%82%AC%EB%A1%80%EC%A7%91%20%EC%B5%9C%EC%A2%85-%EB%82%B1%EC%9E%A5.pdf) 에 2019년 구축된 "한국어 글자체 이미지" 데이터가 있다(**확인함**: 존재).
   이용 조건(신청 자격, 상업 이용, 재배포)은 검색으로 **확인 못 함**. 데이터 상세 페이지의 이용약관과 사용신청서를 직접 봐야 한다.
   어떤 조건이든 이 저장소는 공개 저장소이므로 **데이터 파일은 올리지 않는다**(`.gitignore` 의 `datasets/`).
+- **(2026-12-23 고침)** 펜 움직임까지 담긴 공개 한글 데이터를 찾았다: [Korean Handwriting Strokes](https://huggingface.co/datasets/jbaudanza/korean-handwriting-strokes)(한 사람, 6,448줄, CC BY-SA 4.0). `--font real` 이 이 획을 쓴다. 아래는 그 전에 적은 내용이다.
 - 펜 움직임(획 순서, 속도)까지 담긴 공개 한글 데이터는 찾지 못했다. 영어의 Graves 식 모델을 한글로 옮기기 어려운 이유다.
   스마트펜으로 1,500줄을 직접 써서 학습했다는 [발표](https://seoul.aitinkerers.org/meetup/mu_S59ghBQyAzM/recap)는 있으나 코드 공개는 **확인 못 함**.
 

@@ -60,6 +60,9 @@ FONTS: dict[str, FontInfo] = {
 }
 
 DEFAULT_FONT = "nanum-pen"
+# 폰트가 아니라 실제 사람이 쓴 획으로 쓰는 글씨(penbank.py, realhand.py).
+REAL_FONT = "real"
+REAL_NAME = "실제 손글씨 (Jo YW 님이 스마트펜으로 쓴 획)"
 # 글자가 없을 때 차례로 찾아볼 폰트. 완성형 11,172자를 거의 다 가진 폰트 위주.
 FALLBACK_ORDER = ["nanum-pen", "hi-melody", "gamja", "poor-story", "single-day"]
 
@@ -181,6 +184,15 @@ class HandFont:
             if g is not None and g.contours:
                 lows.append(min(float(c[:, 1].min()) for c in g.contours))
         self.descent = sum(lows) / len(lows) if lows else -0.1
+        # 글자 사이 틈을 실제 글씨에 가깝게 좁히는 양(em, 음수). 실제 틈의 중앙값은 0 에 가까웠지만
+        # 폰트 글자는 획이 겹치도록 그려지지 않았으므로 조금 남겨 둔다.
+        gaps = []
+        for ch in self.REFERENCE_CHARS:
+            g = self.outline(ch)
+            if g is not None and g.contours:
+                xs = np.concatenate([c[:, 0] for c in g.contours])
+                gaps.append(g.advance - float(xs.max() - xs.min()))
+        self.tighten = min(0.0, 0.06 - float(np.median(gaps))) if gaps else 0.0
 
     def has(self, ch: str) -> bool:
         return ord(ch) in self._cmap

@@ -148,6 +148,17 @@ def _safe_name(text: str) -> str:
     return re.sub(r"[^\w가-힣-]+", "_", text).strip("_") or "card"
 
 
+_CLOSINGS = ("드림", "올림", "씀", "배상", "보냄", "가")
+
+
+def sign(sender: str, closing: str) -> str | None:
+    """보내는 사람 뒤에 '드림' 을 붙인다. 이미 맺음말이 있으면 그대로 둔다."""
+    sender = sender.strip()
+    if not sender or not closing or sender.split()[-1] in _CLOSINGS:
+        return sender or None
+    return f"{sender} {closing}"
+
+
 def render_cards(
     cards: list[CardText],
     style: HandStyle,
@@ -157,6 +168,8 @@ def render_cards(
     *,
     fmt: str = "pdf",
     combined: bool = True,
+    date: str | None = None,
+    closing: str = "드림",
 ) -> list[Path]:
     """카드마다 시드를 달리해 한 장씩 그린다. 기울임은 같은 사람이 쓴 것처럼 고정한다."""
     if fmt not in ("pdf", "png"):
@@ -176,7 +189,7 @@ def render_cards(
         print(f"  [{card.no}/{len(cards)}] {card.name} 쓰는 중", file=sys.stderr)
         st = replace(style, seed=base_seed + card.no * 7919, slant=slant)
         page = render_page(
-            letter(card.message, to=card.greeting or None, sender=card.sender or None), st, pen, options
+            letter(card.message, to=card.greeting or None, sender=sign(card.sender, closing), date=date), st, pen, options
         )
         if page.layout.overflow:
             print(f"    경고: {card.name} 카드는 글이 넘쳐 일부가 잘렸습니다. 문구를 줄이거나 용지를 키우세요.",

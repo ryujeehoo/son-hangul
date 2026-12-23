@@ -9,7 +9,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _data_root() -> Path:
+def data_root() -> Path:
     """폰트와 캐시를 둘 곳. 소스 폴더에서 쓰면 그 안에, pip 로 설치해 쓰면 홈 폴더 아래에."""
     if (PROJECT_ROOT / "pyproject.toml").is_file():
         return PROJECT_ROOT
@@ -55,7 +55,7 @@ class Settings:
     llm_model: str = DEFAULT_LLM_MODEL
     llm_fallbacks: tuple[str, ...] = DEFAULT_LLM_FALLBACKS
     base_url: str = NVIDIA_BASE_URL
-    cache_dir: Path = field(default_factory=lambda: _data_root() / ".cache" / "compose")
+    cache_dir: Path = field(default_factory=lambda: data_root() / ".cache" / "compose")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -64,9 +64,9 @@ class Settings:
             llm_model=os.getenv("SON_LLM_MODEL") or DEFAULT_LLM_MODEL,
             llm_fallbacks=_split(os.getenv("SON_LLM_FALLBACKS"), DEFAULT_LLM_FALLBACKS),
             base_url=os.getenv("SON_LLM_BASE_URL", NVIDIA_BASE_URL),
-            cache_dir=Path(os.getenv("SON_CACHE_DIR") or _data_root() / ".cache" / "compose"),
+            cache_dir=Path(os.getenv("SON_CACHE_DIR") or data_root() / ".cache" / "compose"),
         )
 
 
 def font_dir() -> Path:
-    return Path(os.getenv("SON_FONT_DIR") or _data_root() / "fonts" / "_downloads")
+    return Path(os.getenv("SON_FONT_DIR") or data_root() / "fonts" / "_downloads")

@@ -9,7 +9,7 @@ from .compose import Recipient, compose
 from .config import Settings, load_env
 from .errors import SonError
 from .export import save_pdf, save_png
-from .fonts import DEFAULT_FONT, FONTS
+from .fonts import DEFAULT_FONT, FONTS, REAL_FONT, REAL_NAME
 from .habits import PRESETS, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
@@ -96,7 +96,7 @@ def build():
                 text = gr.Textbox(label="쓸 글", lines=5, value="오늘도 수고 많으셨어요.\n내일 봬요!")
                 to = gr.Textbox(label="받는 사람 줄(선택)", placeholder="민수 님께")
                 sender = gr.Textbox(label="보내는 사람 줄(선택)", placeholder="서연 드림")
-                font = gr.Dropdown([(i.name, k) for k, i in FONTS.items()], value=DEFAULT_FONT, label="글씨체")
+                font = gr.Dropdown([(REAL_NAME, REAL_FONT), *[(i.name, k) for k, i in FONTS.items()]], value=DEFAULT_FONT, label="글씨체")
                 pen = gr.Dropdown([(p.name, k) for k, p in PENS.items()], value=DEFAULT_PEN, label="펜")
                 paper = gr.Dropdown([(p.name, k) for k, p in PAPERS.items()], value=DEFAULT_PAPER, label="종이")
                 page_name = gr.Dropdown([FREE_SIZE, *PAGE_SIZES_MM], value="a6", label="용지")

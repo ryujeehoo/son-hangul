@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from .config import Settings, load_env
 from .errors import SonError
-from .fonts import DEFAULT_FONT, FONTS, download_font, font_path
+from .fonts import DEFAULT_FONT, FONTS, REAL_FONT, REAL_NAME, download_font, font_path
 from .habits import PRESETS, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen, parse_color
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
@@ -23,7 +23,8 @@ def log(msg: str) -> None:
 
 def _add_style_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("글씨")
-    g.add_argument("--font", default=DEFAULT_FONT, choices=sorted(FONTS), help=f"손글씨 폰트 (기본 {DEFAULT_FONT})")
+    g.add_argument("--font", default=DEFAULT_FONT, choices=[REAL_FONT, *sorted(FONTS)],
+                   help=f"글씨체 (기본 {DEFAULT_FONT}). {REAL_FONT} 은 폰트가 아니라 실제 사람이 쓴 획으로 쓴다")
     g.add_argument("--pen", default=DEFAULT_PEN, choices=sorted(PENS), help=f"펜 (기본 {DEFAULT_PEN})")
     g.add_argument("--color", help="잉크 색. #1a2b3c 또는 26,43,60 (기본: 펜마다 다름)")
     g.add_argument("--size", type=float, help="글씨 크기(px). 용지를 고르면 대신 --size-mm 을 쓰는 편이 쉽다")
@@ -207,19 +208,25 @@ def cmd_batch(args) -> int:
             print(messages_path)
             return 0
 
-    outputs = render_cards(cards, style, pen, options, outdir, fmt=args.format, combined=not args.no_combined)
+    outputs = render_cards(cards, style, pen, options, outdir, fmt=args.format, combined=not args.no_combined,
+                           date=args.date, closing=args.closing)
     log(f"{len(cards)}장을 만들었습니다: {outdir}")
     print(outputs[-1])
     return 0
 
 
 def cmd_fonts(args) -> int:
+    from .penbank import ATTRIBUTION, bank_path, load_bank
+
+    ready = "준비됨" if bank_path().is_file() else "아직 안 받음"
+    print(f"{REAL_FONT:12s} {REAL_NAME}  [CC BY-SA 4.0, {ready}]\n{'':12s} 폰트가 아닌 실제 획. 출처 표시 필요: {ATTRIBUTION}")
     for key, info in FONTS.items():
         have = "받음" if font_path(key).is_file() else "아직 안 받음"
         print(f"{key:12s} {info.name}  [{info.license}, {have}]\n{'':12s} {info.note}")
     if args.download:
         for key in FONTS:
             download_font(key)
+        load_bank()
         log("폰트를 모두 받았습니다.")
     return 0
 
@@ -312,6 +319,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--compose-only", action="store_true", help="문구만 만들어 messages.csv 로 저장하고 멈춘다")
     p.add_argument("--greeting", default="{name} 님께", help="받는 사람 줄")
     p.add_argument("--from", dest="sender", help="명단에 보내는 사람이 없을 때 쓸 이름")
+    p.add_argument("--date", help="날짜 줄(오른쪽 정렬). 예: '2026. 12. 23.'")
+    p.add_argument("--closing", default="드림", help="보내는 사람 뒤에 붙일 말 (기본 드림). 빈 문자열이면 생략")
     p.add_argument("--no-combined", action="store_true", help="all_cards.pdf 를 만들지 않는다")
     p.add_argument("--jobs", type=int, default=3, help="문구를 몇 명씩 동시에 만들지 (기본 3)")
     add_compose_args(p)

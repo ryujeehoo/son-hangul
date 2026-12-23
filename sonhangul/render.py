@@ -18,9 +18,13 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .fonts import DEFAULT_FONT, FontChain
+from .fonts import DEFAULT_FONT, REAL_FONT, FontChain
 from .habits import Habits, apply_habits, segments_for
 from .ink import Pen, apply_tone, shape_glyph
+from .jamo import decompose
+
+
+SPACE_EM = 0.32  # 띄어쓰기 폭(em). 실제 글씨에서 어절 사이 틈은 글자 높이의 0.41배였다.
 
 
 @dataclass
@@ -47,6 +51,7 @@ class HandStyle:
 class PlacedGlyph:
     ch: str
     contours: list[np.ndarray]  # 출력 픽셀 좌표, y 는 아래가 +
+    strokes: list[np.ndarray] | None = None  # 실제 획으로 쓴 글자: (N, 3) x, y, 필압(1 이 보통)
 
 
 @dataclass
@@ -63,6 +68,8 @@ class Layout:
     def translate(self, dx: float, dy: float) -> None:
         for g in self.glyphs:
             g.contours = [c + (dx, dy) for c in g.contours]
+            if g.strokes is not None:
+                g.strokes = [s + (dx, dy, 0.0) for s in g.strokes]
         self.baselines = [b + dy for b in self.baselines]
 
 
@@ -143,6 +150,13 @@ def layout_text(
 ) -> Layout:
     """문단을 손글씨처럼 배치한다. baselines 를 주면(줄 노트) first_line 번째 줄부터 그 위에 쓴다."""
     rng = rng or np.random.default_rng(style.seed)
+    if style.font == REAL_FONT:
+        from .realhand import layout_real
+
+        return layout_real(
+            paragraphs, style, width=width, height=height, margin=margin,
+            baselines=baselines, first_line=first_line, rng=rng,
+        )
     chain = FontChain(style.font)
     size, m, wob, habits = style.size, style.messiness, style.wobble, style.habits
     top, right, bottom, left = margin
@@ -151,7 +165,9 @@ def layout_text(
 
     space = chain.lookup(" ")
     # 띄어쓰기 폭도 글자 폭 버릇을 따른다(길쭉하게 쓰는 사람은 띄어쓰기도 좁다).
-    space_adv = (space.advance if space else 0.3) * size * style.habits.width
+    # 폰트에 적힌 폭은 사람 글씨보다 넓다. 실제로 잰 틈에 맞춘다(docs/handwriting-analysis.md).
+    tighten = chain.primary.tighten
+    space_adv = SPACE_EM * size * style.habits.width
 
     def advance_of(s: str) -> float:
         total = 0.0
@@ -173,7 +189,7 @@ def layout_text(
             else:
                 advance_cache[ch] = apply_habits(
                     ch, g.contours, g.advance, habits, segments_for(ch, g), rng, 0.0
-                )[1]
+                )[1] + (tighten if decompose(ch) else 0.0)
         return advance_cache[ch]
 
     # 글 전체에 일정한 기울임. 오른쪽으로 살짝 눕는 사람이 많다.
@@ -223,7 +239,7 @@ def layout_text(
         line_glyphs: list[PlacedGlyph] = []
         x = 0.0
         total = max(advance_of(text), 1.0)
-        for ch in text:
+        for ch, following in zip(text, text[1:] + " "):
             t = min(x / total, 1.0)
             s = size * line_scale * (1 + growth * t)
             if ch == " ":
@@ -243,6 +259,8 @@ def layout_text(
             shaped, advance = apply_habits(
                 ch, glyph.contours, glyph.advance, habits, segments_for(ch, glyph), rng, 0.025 * m
             )
+            if decompose(ch) and (following in " .,!?" or decompose(following)):
+                advance += tighten  # 숫자나 영문 앞에서는 좁히지 않는다(겹쳐 보인다)
 
             contours = []
             all_pts = np.concatenate(shaped) if shaped else np.zeros((1, 2))
@@ -310,6 +328,22 @@ def _rasterize_glyph(contours: list[np.ndarray], ss: int, pad: int):
     return mask, (x0, y0, x1, y1)
 
 
+def _rasterize_strokes(strokes: list[np.ndarray], nib: float, flex: float, ss: int, pad: int):
+    """펜이 지나간 자리를 ss 배 해상도로 그린다. nib 은 펜촉 굵기(px), flex 는 필압에 따라 굵어지는 정도."""
+    pts = np.concatenate(strokes)
+    pad = pad + int(math.ceil(nib))
+    x0, y0 = int(math.floor(pts[:, 0].min())) - pad, int(math.floor(pts[:, 1].min())) - pad
+    x1, y1 = int(math.ceil(pts[:, 0].max())) + pad, int(math.ceil(pts[:, 1].max())) + pad
+    img = Image.new("L", ((x1 - x0) * ss, (y1 - y0) * ss), 0)
+    draw = ImageDraw.Draw(img)
+    for s in strokes:
+        r = nib * ss / 2 * np.clip(1 + flex * (s[:, 2] - 1), 0.45, 1.6)
+        xs, ys = (s[:, 0] - x0) * ss, (s[:, 1] - y0) * ss
+        for x, y, q in zip(xs, ys, r):
+            draw.ellipse([x - q, y - q, x + q, y + q], fill=255)
+    return np.asarray(img, dtype=np.float32) / 255.0, (x0, y0, x1, y1)
+
+
 def render_ink(
     layout: Layout, pen: Pen, size: float, *, rng: np.random.Generator, ss: int = 3
 ) -> InkLayer:
@@ -322,7 +356,10 @@ def render_ink(
         if not g.contours:
             continue
         bias = 0.8 * bias + rng.normal(0, 0.6)
-        mask, (x0, y0, x1, y1) = _rasterize_glyph(g.contours, ss, pad)
+        if g.strokes is not None:
+            mask, (x0, y0, x1, y1) = _rasterize_strokes(g.strokes, pen.nib * size, pen.flex, ss, pad)
+        else:
+            mask, (x0, y0, x1, y1) = _rasterize_glyph(g.contours, ss, pad)
         mask = shape_glyph(mask, pen, size * ss, rng, bias)
         small = Image.fromarray(mask).resize((x1 - x0, y1 - y0), Image.Resampling.BOX)
         small = np.clip(np.asarray(small, dtype=np.float32), 0, 1)
@@ -334,7 +371,8 @@ def render_ink(
         part = small[cy0 - y0 : cy1 - y0, cx0 - x0 : cx1 - x0]
         region = alpha[cy0:cy1, cx0:cx1]
         alpha[cy0:cy1, cx0:cx1] = 1 - (1 - region) * (1 - part)
-    alpha = apply_tone(alpha, pen, size, rng)
+    thin = any(g.strokes is not None for g in layout.glyphs)
+    alpha = apply_tone(alpha, pen, size, rng, thin)
     return InkLayer(alpha, pen.color, layout)
 
 

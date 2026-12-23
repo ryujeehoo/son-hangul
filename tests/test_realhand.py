@@ -1,0 +1,172 @@
+"""실제 획으로 쓰는 글씨. 내려받지 않고 손으로 만든 작은 은행으로 시험한다."""
+
+import numpy as np
+import pytest
+
+from sonhangul import cli, penbank
+from sonhangul.batch import sign
+from sonhangul.ink import get_pen
+from sonhangul.jamo import decompose
+from sonhangul.page import PageOptions, letter, render_page
+from sonhangul.penbank import _C0, _J0, _T0, _complete, _drop_period, align, split_jamo
+from sonhangul.realhand import RealHand, compose_glyph, smooth
+from sonhangul.render import HandStyle, Paragraph, layout_text
+
+COUNTS = [np.array(_C0, float), np.array(_J0, float), np.array(_T0, float)]
+
+
+def _line(*pts):
+    p = np.array(pts, float)
+    t = np.linspace(0, 1, 12)
+    s = np.linspace(0, 1, len(p))
+    return np.c_[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1]), np.ones(12)]
+
+
+# 자모 획 (글자 높이 1, y 는 아래가 +)
+KIYEOK = [_line((0, -.35), (.3, -.38), (.05, .2))]
+NIEUN = [_line((0, -.35), (.02, .1), (.3, .05))]
+A = [_line((.45, -.5), (.44, .5)), _line((.45, -.05), (.62, -.08))]
+I = [_line((.45, -.5), (.44, .5))]
+GA, NA, GI, NI = KIYEOK + A, NIEUN + A, KIYEOK + I, NIEUN + I
+
+
+@pytest.fixture
+def bank(monkeypatch):
+    def samples(ch, strokes, n=6):
+        out = []
+        for k in range(n):
+            scaled = [s * (1 + 0.02 * k, 1 + 0.03 * k, 1) for s in strokes]
+            out.append({"strokes": scaled, "sim": 1 - 0.01 * k, "split": split_jamo(ch, scaled, COUNTS)})
+        return out
+
+    glyphs = {"가": samples("가", GA), "나": samples("나", NA), "기": samples("기", GI)}
+    monkeypatch.setattr(penbank, "_BANK", {"version": 1, "glyphs": glyphs})
+    return glyphs
+
+
+def test_align_gives_each_syllable_its_own_strokes():
+    strokes, x = [], 0.0
+    for g in (GA, NI, NA):
+        strokes += [s + (x, 0, 0) for s in g]
+        x += 0.8
+    cost, segs = align("가니나", strokes, COUNTS)
+    assert segs == [("가", 0, 3), ("니", 3, 5), ("나", 5, 8)]
+
+
+def test_sample_that_lost_its_side_branch_is_rejected():
+    """'가' 의 곁줄기가 다음 글자로 넘어가면 '기' 로 읽힌다. 그런 표본은 쓰지 않는다."""
+    assert _complete("가", GA)
+    assert not _complete("가", GI)
+    assert _complete("기", GI) and not _complete("기", GA)
+    dot = _line((.6, .3), (.61, .31))
+    assert not _complete("가", GI + [dot]), "마침표 점을 곁줄기로 착각하면 안 된다"
+
+
+def test_sample_with_neighbours_branch_on_its_left_is_rejected():
+    stray = _line((-.2, 0), (-.05, 0))
+    assert not _complete("기", [stray] + GI)
+
+
+def test_period_is_removed_but_side_branch_is_kept():
+    dot = _line((.7, .45), (.71, .46))
+    assert len(_drop_period(GA + [dot], 1.0)) == 3
+    assert len(_drop_period(GA, 1.0)) == 3
+
+
+def test_split_jamo():
+    assert split_jamo("가", GA, COUNTS) == (1, 3)
+    assert split_jamo("기", GI, COUNTS) == (1, 2)
+
+
+def test_missing_syllable_is_built_from_real_parts(bank):
+    made = compose_glyph("니", bank)  # 은행에 없음: 나의 ㄴ + 기의 ㅣ
+    assert made is not None and len(made["strokes"]) == 2
+    assert compose_glyph("한", bank) is None, "짜임이 같은 글자가 없으면 만들지 않는다"
+
+
+def test_repeated_letter_uses_different_samples(bank):
+    hand = RealHand(np.random.default_rng(1), 1.0)
+    picks = [id(hand.pick("가")) for _ in range(8)]
+    assert all(a != b for a, b in zip(picks, picks[1:])), "바로 앞과 같은 표본을 쓰지 않는다"
+    assert len(set(picks)) >= 4
+    calm = RealHand(np.random.default_rng(1), 0.0)
+    assert calm.pick("가") is calm.pick("가")
+
+
+def test_real_layout_is_reproducible_and_inside_the_page(bank):
+    style = HandStyle(font="real", size=40, seed=3)
+    kw = dict(width=420, margin=(30, 30, 30, 30))
+    a = layout_text([Paragraph("가나 기가 나기 " * 6)], style, **kw)
+    b = layout_text([Paragraph("가나 기가 나기 " * 6)], style, **kw)
+    assert len(a.baselines) > 1
+    pa, pb = (np.concatenate([s for g in x.glyphs for s in g.strokes]) for x in (a, b))
+    assert np.array_equal(pa, pb)
+    assert pa[:, 0].min() > 0 and pa[:, 0].max() < 420
+
+
+def test_neighbours_do_not_overlap_and_spaces_are_wider(bank):
+    layout = layout_text([Paragraph("기기 기")], HandStyle(font="real", size=100, seed=1, wobble=0), width=900)
+    box = [(np.concatenate(g.strokes)[:, 0].min(), np.concatenate(g.strokes)[:, 0].max()) for g in layout.glyphs]
+    near, far = box[1][0] - box[0][1], box[2][0] - box[1][1]
+    assert -0.2 * 86 < near < 0.25 * 86
+    assert far > near + 15
+
+
+def test_digits_and_marks_are_drawn(bank):
+    layout = layout_text([Paragraph("2026. 12. 23. (가) 50%")], HandStyle(font="real", size=40, seed=1), width=1200)
+    assert not layout.missing
+    assert len(layout.glyphs) == len("2026.12.23.(가)50%")
+
+
+def test_real_page_renders_with_every_ruled_paper(bank):
+    for paper in ("blank", "lined"):
+        page = render_page(
+            letter("가나 기가", to="나나 가", sender="기나", date="12. 23."),
+            HandStyle(font="real", size=40, seed=1), get_pen("ballpoint"),
+            PageOptions(width=600, height=500, paper=paper),
+        )
+        assert page.image.size == (600, 500) and page.alpha.max() > 0.5
+
+
+def test_habits_apply_to_real_strokes(bank):
+    from sonhangul.habits import get_habits
+
+    def cho_height(habit):
+        style = HandStyle(font="real", size=100, seed=1, messiness=0, wobble=0, habits=get_habits(habit))
+        g = layout_text([Paragraph("가")], style, width=400).glyphs[0]
+        return np.ptp(g.strokes[0][:, 1]) / np.ptp(np.concatenate(g.strokes)[:, 1])
+
+    assert cho_height("big-cho") > cho_height("none") * 1.1
+
+
+def test_smooth_passes_through_the_recorded_points():
+    s = np.array([[0, 0, 1], [1, 1, 1], [2, 0, 1]], float)
+    dense = smooth(s, 0.05)
+    assert len(dense) > 30
+    for p in s:
+        assert np.hypot(*(dense[:, :2] - p[:2]).T).min() < 1e-9
+
+
+def test_signature_closing():
+    assert sign("박서연", "드림") == "박서연 드림"
+    assert sign("박서연 올림", "드림") == "박서연 올림"
+    assert sign("박서연", "") == "박서연"
+    assert sign("  ", "드림") is None
+
+
+def test_cli_real_font(bank, tmp_path):
+    out = tmp_path / "r.png"
+    assert cli.main(["render", "가나 기", "--font", "real", "--seed", "1", "--width", "500", "-o", str(out)]) == 0
+    assert out.is_file()
+
+
+def test_built_bank_has_readable_common_letters():
+    """은행을 이미 만들어 둔 컴퓨터에서만 확인한다(내려받지 않는다)."""
+    if not penbank.bank_path().is_file():
+        pytest.skip("글자 은행 없음")
+    glyphs = penbank.load_bank()["glyphs"]
+    text = "안녕하세요늘고맙습니다올해도건강하시길바랍니다감사드려요좋은하루보내세요사랑해"
+    assert all(ch in glyphs for ch in text)
+    for ch in "하가나다마사자라바화":
+        assert all(_complete(ch, s["strokes"]) for s in glyphs[ch])
+    assert all(decompose(ch) or len(ch) == 1 for ch in glyphs)
