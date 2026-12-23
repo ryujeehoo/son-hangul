@@ -60,19 +60,26 @@ def save_texture_set(page: Page, path: str | Path) -> list[Path]:
     return outputs
 
 
-def save_pdf(pages: list[Page], path: str | Path, *, jpeg_quality: int = 92) -> Path:
-    """페이지마다 이미지 크기와 dpi 에 맞는 실제 치수로 PDF 를 만든다.
+class PdfWriter:
+    """PDF 를 한 장씩 이어 쓴다. 수백 장이어도 원본 이미지를 쌓아 두지 않는다.
 
+    페이지마다 이미지 크기와 dpi 에 맞는 실제 치수로 만든다.
     흰 바탕은 무손실로, 종이 질감이 있으면 용량 때문에 JPEG 로 넣는다.
     """
-    from reportlab.lib.utils import ImageReader
-    from reportlab.pdfgen import canvas
 
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pdf = canvas.Canvas(str(path))
-    pdf.setTitle(path.stem)
-    for page in pages:
+    def __init__(self, path: str | Path, *, jpeg_quality: int = 92):
+        from reportlab.pdfgen import canvas
+
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.jpeg_quality = jpeg_quality
+        self.pages = 0
+        self._pdf = canvas.Canvas(str(self.path))
+        self._pdf.setTitle(self.path.stem)
+
+    def add(self, page: Page) -> None:
+        from reportlab.lib.utils import ImageReader
+
         image = page.image
         if image.mode == "RGBA":
             white = Image.new("RGB", image.size, (255, 255, 255))
@@ -80,16 +87,25 @@ def save_pdf(pages: list[Page], path: str | Path, *, jpeg_quality: int = 92) -> 
             image = white
         w_pt = image.width / page.dpi * 72.0
         h_pt = image.height / page.dpi * 72.0
-        pdf.setPageSize((w_pt, h_pt))
+        self._pdf.setPageSize((w_pt, h_pt))
         colors = image.resize((64, 64)).getcolors(64 * 64) or []
-        textured = len(colors) > 40
-        if textured:
+        if len(colors) > 40:  # 종이 질감이 있음
             buf = io.BytesIO()
-            image.save(buf, "JPEG", quality=jpeg_quality, subsampling=0)
+            image.save(buf, "JPEG", quality=self.jpeg_quality, subsampling=0)
             buf.seek(0)
-            pdf.drawImage(ImageReader(buf), 0, 0, w_pt, h_pt)
+            self._pdf.drawImage(ImageReader(buf), 0, 0, w_pt, h_pt)
         else:
-            pdf.drawImage(ImageReader(image), 0, 0, w_pt, h_pt)
-        pdf.showPage()
-    pdf.save()
-    return path
+            self._pdf.drawImage(ImageReader(image), 0, 0, w_pt, h_pt)
+        self._pdf.showPage()
+        self.pages += 1
+
+    def close(self) -> Path:
+        self._pdf.save()
+        return self.path
+
+
+def save_pdf(pages: list[Page], path: str | Path, *, jpeg_quality: int = 92) -> Path:
+    writer = PdfWriter(path, jpeg_quality=jpeg_quality)
+    for page in pages:
+        writer.add(page)
+    return writer.close()

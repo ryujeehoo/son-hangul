@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from PIL import Image
 
@@ -11,43 +11,53 @@ from .ink import Pen, get_pen
 from .page import Page, PageOptions, render_page
 from .render import HandStyle
 
+
+@dataclass(frozen=True)
+class Style:
+    """글씨 스타일. None 인 값은 사용자가 고른 값을 그대로 쓴다."""
+
+    key: str
+    name: str
+    font: str | None = None
+    messiness: float | None = None
+    wobble: float | None = None
+    habits: Habits | None = None
+    pen: str | None = None
+    line_height: float | None = None
+
+
 # 나란히 놓았을 때 차이가 보이도록 버릇을 --habit 의 기본 세기보다 세게 준다.
-# (파일 이름, 설명, 흐트러짐, 줄 흔들림, 버릇 값, 펜). None 은 사용자가 고른 값을 그대로 쓴다.
-VERSIONS: list[tuple[str, str, float | None, float | None, dict[str, float] | None, str | None]] = [
-    ("basic", "기본", None, None, None, None),
-    ("neat", "단정하게", 0.3, 0.0, None, None),
-    ("casual", "편하게 흘려서", 2.8, 2.2, None, None),
-    ("big-cho", "자음을 크게", None, None, {"cho": 1.35, "vowel": 0.92}, None),
-    ("small-vowel", "모음을 짧게", None, None, {"vowel_v": 0.62, "vowel_h": 0.70}, None),
-    ("slanted", "오른쪽으로 눕혀서", None, None, {"slant": 0.32}, None),
-    ("narrow", "길쭉하게", None, None, {"width": 0.76}, None),
-    ("fountain", "만년필로", None, None, None, "fountain"),
-]
-
-
-STYLES = {v[0]: v for v in VERSIONS}
+STYLES: dict[str, Style] = {
+    s.key: s
+    for s in [
+        Style("basic", "기본"),
+        Style("neat", "단정하게", messiness=0.3, wobble=0.0),
+        # 줄과 크기는 일정하고 획만 조금씩 다른 글씨. 회사 편지처럼 격식 있는 글에 맞춘다.
+        Style("jeongja", "정자 펜글씨", font="jeongja", messiness=1.3, wobble=0.5, line_height=1.75),
+        Style("brush", "붓글씨", font="butgeulssi", messiness=1.6, wobble=0.5, line_height=1.75),
+        Style("casual", "편하게 흘려서", messiness=2.8, wobble=2.2),
+        Style("slanted", "오른쪽으로 눕혀서", habits=Habits(slant=0.32)),
+        Style("narrow", "길쭉하게", habits=Habits(width=0.76)),
+        Style("fountain", "만년필로", pen="fountain"),
+        Style("big-cho", "자음을 크게", habits=Habits(cho=1.35, vowel=0.92)),
+        Style("small-vowel", "모음을 짧게", habits=Habits(vowel_v=0.62, vowel_h=0.70)),
+    ]
+}
 
 
 def apply_style(key: str, style: HandStyle, pen: Pen) -> tuple[HandStyle, Pen]:
     """스타일이 정해 둔 값만 바꾸고 나머지는 그대로 둔다."""
-    _, _, mess, wob, habit, pen_key = STYLES[key]
-    return (
-        replace(
-            style,
-            messiness=style.messiness if mess is None else mess,
-            wobble=style.wobble if wob is None else wob,
-            habits=style.habits if habit is None else replace(Habits(), **habit),
-        ),
-        get_pen(pen_key) if pen_key else pen,
-    )
+    s = STYLES[key]
+    given = {k: getattr(s, k) for k in ("font", "messiness", "wobble", "habits", "line_height")}
+    return replace(style, **{k: v for k, v in given.items() if v is not None}), get_pen(s.pen) if s.pen else pen
 
 
 def render_versions(content, style: HandStyle, pen: Pen, options: PageOptions) -> list[tuple[str, str, Page]]:
     out = []
-    for i, (key, name, *_) in enumerate(VERSIONS):
-        st, used_pen = apply_style(key, style, pen)
+    for i, s in enumerate(STYLES.values()):
+        st, used_pen = apply_style(s.key, style, pen)
         st = replace(st, seed=None if style.seed is None else style.seed + i * 101)  # 버전마다 새로 쓴 것처럼
-        out.append((key, name, render_page(content, st, used_pen, options)))
+        out.append((s.key, s.name, render_page(content, st, used_pen, options)))
     return out
 
 

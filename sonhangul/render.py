@@ -64,6 +64,7 @@ class Layout:
     overflow: bool = False  # 줄 노트에서 줄이 모자라 글이 잘렸는지
     next_line: int = 0  # 줄 노트에서 다음에 쓸 줄 번호
     content_height: float = 0.0  # 여백을 포함해 글이 차지한 높이
+    uncertain: set[str] = field(default_factory=set)  # 쓰기는 했지만 남이 못 알아볼 수 있는 글자
 
     def translate(self, dx: float, dy: float) -> None:
         for g in self.glyphs:
@@ -163,7 +164,6 @@ def layout_text(
     max_w = width - left - right
     line_h = style.line_height * size
 
-    space = chain.lookup(" ")
     # 띄어쓰기 폭도 글자 폭 버릇을 따른다(길쭉하게 쓰는 사람은 띄어쓰기도 좁다).
     # 폰트에 적힌 폭은 사람 글씨보다 넓다. 실제로 잰 틈에 맞춘다(docs/handwriting-analysis.md).
     tighten = chain.primary.tighten

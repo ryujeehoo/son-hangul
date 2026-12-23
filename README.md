@@ -26,11 +26,30 @@ handwrite render "올해도 고마웠어요." -o real.png                    # �
 handwrite render "올해도 고마웠어요." --font nanum-pen -o font.png   # 폰트 글씨체
 ```
 
-- 스타일을 이름으로 고를 수 있습니다: `--style neat`(단정하게: 줄이 곧고 크기가 고름), `casual`(편하게 흘려서), `big-cho`, `small-vowel`, `slanted`, `narrow`, `fountain`. 안 고르면 `basic` 입니다. 카드 일괄 처리(`batch`)에서도 됩니다.
-- 처음 한 번 자료(35MB)를 내려받아 글자별로 나눕니다. 1~3분 걸리고, 그다음부터는 바로 됩니다.
+- 처음 한 번 자료(35MB)를 내려받아 준비합니다. 내려받은 뒤 10초쯤 걸리고, 그다음부터는 바로 됩니다.
 - 표본에 없는 글자는 그 사람이 쓴 자모를 모아 만듭니다. "뷁"처럼 거의 안 쓰는 글자는 엉성합니다. 숫자와 기호는 자료에 없어 따로 만든 획을 쓰고, 영문은 폰트로 대신합니다.
 - **출처 표시가 필요합니다**(CC BY-SA 4.0): *Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0*. 제공자는 제품에 써도 된다고 밝혔지만, 인쇄한 카드에도 출처 표시나 같은 조건이 필요한지는 분명하지 않습니다. 회사에서 대량으로 쓰기 전에 확인하세요. 조건이 부담되면 `--font nanum-pen` 처럼 폰트 글씨체를 쓰면 됩니다.
 - 실존하는 한 분의 글씨입니다. 그분이 직접 쓴 것처럼 속이는 데 쓰지 마세요.
+
+### 스타일 고르기 (`--style`)
+
+| 이름 | 느낌 | 어울리는 곳 |
+|---|---|---|
+| `basic` | 자연스러운 실제 손글씨 (기본) | 개인적인 카드, 쪽지 |
+| `neat` | 실제 손글씨, 줄이 곧고 크기가 고름 | 직원·고객 카드 |
+| `jeongja` | **정자 펜글씨.** 줄과 크기는 일정하고 획만 조금씩 다름 | 회사 공식 편지, 사과문 |
+| `brush` | **붓글씨.** 힘 있고 반듯함 | 감사장, 초대장, 새해 인사 |
+| `casual`, `slanted`, `narrow`, `fountain`, `big-cho`, `small-vowel` | 흘려서, 눕혀서, 길쭉하게, 만년필, 자음 크게, 모음 짧게 | 취향대로 |
+
+```bash
+handwrite render "진심으로 감사드립니다." --style jeongja --page a6 -o card.pdf
+handwrite batch --messages out/messages.csv --style brush --page a6 -o out
+```
+
+![네 가지 스타일](docs/samples/styles.jpg)
+
+글자가 제대로 읽히는지 외부 판독기로 재 보니 잘못 읽힌 글자가 `jeongja` 0.5%, `brush` 0.6%, 실제 손글씨(`basic`) 1.7% 였습니다(판독기 자체 실수 포함, [측정](docs/handwriting-analysis.md)). **틀리면 안 되는 글에는 `jeongja` 나 `brush` 를 권합니다.**
+이 둘은 폰트(SIL OFL)를 바탕으로 해서 인쇄물에 출처를 표시할 의무도 없습니다. 회사에서 대량으로 쓰기에 가장 편합니다.
 
 ### 여러 버전으로 뽑아 고르기
 
@@ -38,7 +57,7 @@ handwrite render "올해도 고마웠어요." --font nanum-pen -o font.png   # �
 handwrite render "올해도 고마웠어요." --to "하늘 님께" --from "서연 드림" --page a6 --landscape --paper plain --versions -o card.png
 ```
 
-같은 글을 8가지(기본, 단정하게, 편하게 흘려서, 자음을 크게, 모음을 짧게, 눕혀서, 길쭉하게, 만년필)로 씁니다. 하나씩 따로 저장하고, 한 장에 모은 `card_all.png` 도 만듭니다.
+같은 글을 아래 스타일 10가지로 모두 씁니다. 하나씩 따로 저장하고, 한 장에 모은 `card_all.png` 도 만듭니다.
 
 ![여러 버전](docs/samples/versions.jpg)
 
@@ -86,7 +105,7 @@ cd son-hangul
 pip install -e .            # 웹 화면까지 쓰려면: pip install -e ".[web]"
 ```
 
-기본 글씨체의 획 자료(35MB)는 처음 쓸 때 내려받아 1~3분 동안 준비합니다. 폰트 글씨체도 처음 쓸 때 자동으로 내려받습니다(`fonts/_downloads/`). 모두 미리 받으려면 `handwrite fonts --download`.
+기본 글씨체의 획 자료(35MB)는 처음 쓸 때 내려받아 준비합니다(내려받은 뒤 10초쯤). 폰트 글씨체도 처음 쓸 때 자동으로 내려받습니다(`fonts/_downloads/`). 모두 미리 받으려면 `handwrite fonts --download`.
 
 ## 바로 써 보기
 
@@ -140,6 +159,9 @@ handwrite batch examples/recipients.csv --page a6 --compose-only -o out
 # 3) 고친 문구로 카드를 만든다 → 사람마다 PDF 한 장 + all_cards.pdf
 handwrite batch --messages out/messages.csv --page a6 -o out
 ```
+
+카드를 만들면 `out/report.csv` 점검표가 함께 나옵니다. 카드마다 **정상 / 확인 필요 / 실패**와 이유(글이 넘침, 쓸 수 없어 빠진 글자, 알아보기 어려울 수 있는 글자, 특징이 안 들어간 문구)가 적혀 있으니, "확인 필요"만 골라 보면 됩니다.
+한 명이 실패해도 멈추지 않습니다. 문구 만들기가 실패한 사람이 있으면 알려 주고, 같은 명령을 다시 실행하면 그 사람만 다시 만듭니다. A6 카드 120장을 인쇄 해상도로 만드는 데 1분쯤 걸렸습니다.
 
 AI가 쓴 문구는 **꼭 사람이 읽어 보고** 보내세요. 특징에서 넘겨짚어 없던 일을 지어낼 때가 있습니다(시험 중에 "손글씨를 좋아함"을 "손글씨로 남겨 주신 메모가 위로가 됐다"로 바꿔 썼고, 하지 말라고 지시해도 고쳐지지 않았습니다). 그래서 문구 만들기와 카드 만들기를 나눠 두었습니다. 한 번에 하려면 `--compose-only` 를 빼면 됩니다.
 문구는 세 명씩 동시에 만듭니다(`--jobs`). 예시 명단 5명은 34초 걸렸습니다.
@@ -211,7 +233,7 @@ save_pdf([page], "card.pdf")
 
 - 됩니다: 한글·영문·숫자·문장부호 렌더링, 펜 6종, 종이 7종, PNG/PDF/텍스처 내보내기, 명단 일괄 처리, 웹 화면.
 - AI 문구 생성은 2026-11-16 에 실제 NVIDIA API 로 명단 5명을 끝까지 돌려 확인했습니다. 무료 API 라 모델과 시간대에 따라 한 번에 몇 초에서 몇 분까지 걸립니다.
-- 글씨체는 실제 손글씨(`real`) 하나와 아래 폰트 7종 안에서 고릅니다. **내 글씨체를 흉내 내는 기능은 아직 없습니다.** 조사한 내용과 다음 계획은 [`docs/research.md`](docs/research.md)에 있습니다.
+- 글씨체는 실제 손글씨(`real`) 하나와 아래 폰트 9종 안에서 고릅니다. **내 글씨체를 흉내 내는 기능은 아직 없습니다.** 조사한 내용과 다음 계획은 [`docs/research.md`](docs/research.md)에 있습니다.
 - 폰트에 없는 글자(이모지, 일부 특수문자)는 건너뛰고 경고합니다. Gaegu 는 자주 쓰는 2,350자만 있어서 나머지 글자는 다른 폰트로 채웁니다.
 - 글자를 이어 쓰는 흘림체, 획 순서에 따른 잉크 변화는 표현하지 못합니다(폰트 윤곽선에는 획 순서가 없습니다).
 - 버릇은 자모의 크기와 위치만 바꿉니다. ㄹ을 흘려 쓰는 식의 자모 모양 버릇은 없습니다. 획이 서로 붙은 글자(폰트에 따라 14~26%)는 자모를 정확히 가르지 못해 버릇이 덜 정확하게 들어갑니다.
@@ -223,6 +245,8 @@ save_pdf([page], "card.pdf")
 
 | 이름 | 폰트 | 느낌 |
 |---|---|---|
+| `jeongja` | Gowun Dodum | 또박또박 쓴 정자 펜글씨 |
+| `butgeulssi` | Song Myung | 힘 있고 반듯한 붓글씨 |
 | `nanum-pen` | Nanum Pen Script | 빠르게 흘려 쓴 펜 글씨 |
 | `nanum-brush` | Nanum Brush Script | 붓펜 |
 | `gaegu` | Gaegu | 동글동글한 메모 글씨 |
@@ -251,9 +275,11 @@ sonhangul/
   fonts.py    폰트 내려받기, 글리프 윤곽선, 대체 폰트
   jamo.py     글리프를 초성·중성·종성으로 나누기
   habits.py   필체 버릇(자모 크기, 폭, 기울임)
-  penbank.py  실제 획 자료를 글자별로 나눠 모으기
+  penbank.py  실제 획 자료를 내려받아 글자별로 모으기
+  data/readable.json  글자마다 쓸 표본 목록(판독기로 읽히는 것만)
+  strokesplit.py  줄 단위 획을 글자로 나누기(목록을 다시 만들 때만)
   realhand.py 실제 획으로 쓰기
-  versions.py 같은 글을 여러 버전으로 쓰기
+  versions.py 글씨 스타일
   render.py   글자 배치(흐트러짐, 줄 흔들림)와 래스터화
   ink.py      펜 프리셋, 필압·농도·결
   paper.py    종이 질감, 잉크 합성

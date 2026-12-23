@@ -26,5 +26,8 @@ handwrite = "sonhangul.cli:main"
 [tool.setuptools]
 packages = ["sonhangul"]
 
+[tool.setuptools.package-data]
+sonhangul = ["data/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

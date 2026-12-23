@@ -97,7 +97,7 @@ def compose_glyph(ch: str, glyphs: dict) -> dict | None:
         if rank > best:
             best, base = rank, (sample, same)
         for r in range(3):
-            if same[r] and (donors[r] is None or sample["sim"] > donors[r]["sim"]):
+            if same[r] and donors[r] is None:
                 donors[r] = sample
     if base is None:
         return None
@@ -115,12 +115,15 @@ def compose_glyph(ch: str, glyphs: dict) -> dict | None:
             old = [np.c_[(s[:, :2] - (nlo + nhi) / 2) * k + (lo + hi) / 2, s[:, 2]] for s in new]
         out += old
         split.append(len(out))
-    return {"strokes": out, "sim": 0.0, "split": (split[0], split[1])}
+    return {"strokes": out, "split": (split[0], split[1])}
 
 
 class RealHand:
     def __init__(self, rng: np.random.Generator, messiness: float):
-        self.glyphs = load_bank()["glyphs"]
+        bank = load_bank()
+        self.glyphs = bank["glyphs"]
+        self.weak = bank.get("weak", set())
+        self.uncertain: set[str] = set()
         self.rng = rng
         self.messiness = messiness
         self.recent: dict[str, list[int]] = {}
@@ -133,6 +136,8 @@ class RealHand:
         samples = self.glyphs.get(ch) if ch not in _MARKS or ch == "." else None
         if ch == ".":
             samples = None
+        if ch in self.weak or (not samples and decompose(ch)):
+            self.uncertain.add(ch)  # 판독기로 확인하지 못한 글자
         if not samples:
             if ch not in self.made:
                 self.made[ch] = compose_glyph(ch, self.glyphs) or self._mark(ch)
@@ -150,7 +155,7 @@ class RealHand:
 
     def _mark(self, ch: str) -> dict | None:
         if ch in _MARKS:
-            return {"strokes": [np.array([(x, y, 1.0) for x, y in s]) for s in _MARKS[ch]], "sim": 1.0, "split": None}
+            return {"strokes": [np.array([(x, y, 1.0) for x, y in s]) for s in _MARKS[ch]], "split": None}
         # 영문 등은 폰트 윤곽선으로 대신한다.
         if self._font is None:
             self._font = FontChain("nanum-pen")
@@ -159,7 +164,7 @@ class RealHand:
             self.missing.add(ch)
             return None
         mid = 0.32
-        return {"contours": [np.c_[c[:, 0], mid - c[:, 1]] / EM for c in g.contours], "sim": 1.0, "split": None}
+        return {"contours": [np.c_[c[:, 0], mid - c[:, 1]] / EM for c in g.contours], "split": None}
 
 
 def _apply_habits(ch: str, sample: dict, habits, wobble) -> list[np.ndarray]:
@@ -327,7 +332,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
     content = max(end + bottom - line_h * 0.45, top + bottom + size)
     if height is None:
         height = int(math.ceil(content))
-    return Layout(placed, width, height, used, set(hand.missing), overflow, line_index, content)
+    return Layout(placed, width, height, used, set(hand.missing), overflow, line_index, content, set(hand.uncertain))
 
 
 _HEIGHTS: dict[str, float] = {}

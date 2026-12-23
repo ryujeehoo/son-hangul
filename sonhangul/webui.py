@@ -102,8 +102,8 @@ def build():
                 paper = gr.Dropdown([(p.name, k) for k, p in PAPERS.items()], value=DEFAULT_PAPER, label="종이")
                 page_name = gr.Dropdown([FREE_SIZE, *PAGE_SIZES_MM], value="a6", label="용지")
                 size_mm = gr.Slider(3, 12, value=6.5, step=0.5, label="글씨 크기(mm)")
-                look = gr.Radio([("기본", "basic"), ("단정하게", "neat"), ("편하게 흘려서", "casual")], value="basic",
-                                label="스타일(고르면 아래 두 값이 바뀝니다)")
+                look = gr.Radio([(STYLES[k].name, k) for k in ("basic", "neat", "jeongja", "brush", "casual")], value="basic",
+                                label="스타일(고르면 아래 글씨체와 두 값이 바뀝니다)")
                 habit = gr.Dropdown(
                     [("어떤 한 사람(시드로 정함)", "random"), *[(name, key) for key, (name, _) in PRESETS.items() if key != "none"]],
                     value=[], multiselect=True, label="필체 버릇(여러 개 겹칠 수 있음)",
@@ -119,7 +119,10 @@ def build():
 
         inputs = [text, to, sender, font, pen, paper, page_name, size_mm, messiness, seed, habit, wobble]
         render_btn.click(on_render, inputs, [image, files, note])
-        look.change(lambda k: tuple(1.0 if v is None else v for v in STYLES[k][2:4]), look, [messiness, wobble])
+        look.change(
+            lambda k: (STYLES[k].font or DEFAULT_FONT, *(1.0 if v is None else v for v in (STYLES[k].messiness, STYLES[k].wobble))),
+            look, [font, messiness, wobble],
+        )
         suggest_btn.click(on_suggest, [name, relation, traits, request, tone, length, sender], [picks, text])
         picks.change(lambda v: v or gr.skip(), picks, text)
     return demo

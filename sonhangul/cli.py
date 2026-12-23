@@ -25,15 +25,15 @@ def log(msg: str) -> None:
 
 def _add_style_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("글씨")
-    g.add_argument("--font", default=DEFAULT_FONT, choices=[REAL_FONT, *sorted(FONTS)],
+    g.add_argument("--font", choices=[REAL_FONT, *sorted(FONTS)],
                    help=f"글씨체 (기본 {DEFAULT_FONT}). {REAL_FONT} 은 폰트가 아니라 실제 사람이 쓴 획으로 쓴다")
     g.add_argument("--pen", default=DEFAULT_PEN, choices=sorted(PENS), help=f"펜 (기본 {DEFAULT_PEN})")
     g.add_argument("--color", help="잉크 색. #1a2b3c 또는 26,43,60 (기본: 펜마다 다름)")
     g.add_argument("--size", type=float, help="글씨 크기(px). 용지를 고르면 대신 --size-mm 을 쓰는 편이 쉽다")
     g.add_argument("--size-mm", type=float, help="글씨 크기(mm). 용지(--page)와 같이 쓴다 (기본 6.5mm, A4 는 5.5mm)")
-    g.add_argument("--line-height", type=float, default=1.6, help="줄 간격(글씨 크기의 배수, 기본 1.6)")
+    g.add_argument("--line-height", type=float, help="줄 간격(글씨 크기의 배수, 기본 1.6)")
     g.add_argument("--style", default="basic", choices=list(STYLES),
-                   help="글씨 스타일: " + ", ".join(f"{k}({v[1]})" for k, v in STYLES.items()) + ". 따로 준 값이 우선한다")
+                   help="글씨 스타일: " + ", ".join(f"{k}({s.name})" for k, s in STYLES.items()) + ". 따로 준 값이 우선한다")
     g.add_argument("--messiness", type=float,
                    help="쓸 때마다 달라지는 정도. 0 = 폰트 그대로, 1 = 또박또박(기본), 2 = 흘려 씀, 3 = 급하게 쓴 쪽지")
     g.add_argument("--wobble", type=float, help="줄이 기울고 휘는 정도. 0 = 자 대고 쓴 듯 곧게, 1 = 기본, 3 = 삐뚤빼뚤")
@@ -77,10 +77,6 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
     if args.margin_mm is not None:
         m = mm_to_px(args.margin_mm, dpi)
         margin = (m, m, m, m)
-    if args.font == REAL_FONT:
-        from .penbank import ATTRIBUTION
-
-        log(f"글씨 출처(나눠 줄 때 표시): {ATTRIBUTION}")
     if size <= 4:
         raise SonError("글씨가 너무 작습니다. --size 또는 --size-mm 을 키우세요.")
     paper = args.paper or ("blank" if for_pdf else DEFAULT_PAPER)
@@ -91,19 +87,25 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
         width=args.glyph_width, slant=args.slant,
     )
     style = HandStyle(
-        font=args.font, size=float(size), line_height=args.line_height,
+        font=args.font or DEFAULT_FONT, size=float(size),
         messiness=1.0, wobble=1.0, habits=habits, seed=args.seed,
     )
     chosen, styled_pen = apply_style(args.style, style, pen)
     # 직접 준 값은 스타일보다 앞선다.
     style = replace(
         chosen,
+        font=args.font or chosen.font,
+        line_height=args.line_height or chosen.line_height,
         messiness=chosen.messiness if args.messiness is None else max(0.0, args.messiness),
         wobble=chosen.wobble if args.wobble is None else max(0.0, args.wobble),
         habits=chosen.habits if habits == Habits() else habits,
     )
     if args.pen == DEFAULT_PEN and not args.color:
         pen = styled_pen
+    if style.font == REAL_FONT:
+        from .penbank import ATTRIBUTION
+
+        log(f"글씨 출처(나눠 줄 때 표시): {ATTRIBUTION}")
     options = PageOptions(
         width=width, height=height, margin=margin, paper=paper,
         valign=valign, fit=not args.no_fit, dpi=dpi,
@@ -112,6 +114,8 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
 
 
 def _report(page) -> None:
+    if page.layout.uncertain:
+        log("확인 권장: 알아보기 어려울 수 있는 글자 " + " ".join(sorted(page.layout.uncertain)))
     if page.layout.missing:
         log("경고: 폰트에 없는 글자를 건너뛰었습니다: " + " ".join(sorted(page.layout.missing)))
     if page.shrunk:
@@ -236,6 +240,13 @@ def cmd_batch(args) -> int:
         templated = sum(1 for c in cards if c.source == "template")
         if templated:
             log(f"주의: {templated}명은 미리 적어 둔 문구라 받는 사람 특징이 들어가지 않았습니다.")
+        failed = [c.name for c in cards if c.source == "error"]
+        if failed:
+            raise SonError(
+                f"{len(failed)}명의 문구를 만들지 못했습니다: {', '.join(failed[:10])}\n"
+                "같은 명령을 다시 실행하면 이미 만든 문구는 그대로 쓰고 실패한 사람만 다시 만듭니다.\n"
+                f"또는 {messages_path} 의 빈칸을 직접 채우고 --messages 로 실행하세요."
+            )
         if args.compose_only:
             log("문구를 검토·수정한 뒤 --messages 로 다시 실행하면 카드를 만듭니다.")
             print(messages_path)
@@ -243,7 +254,9 @@ def cmd_batch(args) -> int:
 
     outputs = render_cards(cards, style, pen, options, outdir, fmt=args.format, combined=not args.no_combined,
                            date=args.date, closing=args.closing)
-    log(f"{len(cards)}장을 만들었습니다: {outdir}")
+    if not outputs:
+        raise SonError(f"만든 카드가 없습니다. {outdir / 'report.csv'} 를 확인하세요.")
+    log(f"카드를 만들었습니다: {outdir}")
     print(outputs[-1])
     return 0
 

@@ -17,9 +17,9 @@ import numpy as np
 from .compose import Message, Recipient, compose, normalize_length
 from .config import Settings
 from .errors import SonError
-from .export import save_pdf, save_png
+from .export import PdfWriter, save_pdf, save_png
 from .ink import Pen
-from .page import Page, PageOptions, letter, render_page
+from .page import PageOptions, letter, render_page
 from .render import HandStyle
 
 # CSV 머리글: 영어와 한글 둘 다 받는다.
@@ -107,7 +107,12 @@ def compose_all(
 
     def one(item: tuple[int, Recipient]) -> CardText:
         i, r = item
-        msg: Message = compose(r, settings, offline=offline, use_cache=use_cache, seed=seed)[0]
+        try:
+            msg: Message = compose(r, settings, offline=offline, use_cache=use_cache, seed=seed)[0]
+        except SonError as exc:
+            # 한 명이 실패해도 나머지는 계속 만든다. 만든 문구는 캐시에 남아 다시 돌리면 이어진다.
+            print(f"  [{i}/{len(recipients)}] {r.name} 문구 실패: {str(exc).splitlines()[0]}", file=sys.stderr)
+            return CardText(i, r.name, greeting.format(name=r.name), "", r.sender, "error")
         print(f"  [{i}/{len(recipients)}] {r.name} 문구 완성", file=sys.stderr)
         return CardText(i, r.name, greeting.format(name=r.name), msg.text, r.sender, msg.source)
 
@@ -132,9 +137,12 @@ def write_messages(cards: list[CardText], path: str | Path) -> Path:
 
 def read_messages(path: str | Path) -> list[CardText]:
     cards: list[CardText] = []
-    for i, row in enumerate(_read_rows(Path(path)), start=1):
-        if not row.get("message"):
-            raise SonError(f"{path}: {row.get('name') or i}번 문구(message)가 비어 있습니다.")
+    rows = _read_rows(Path(path))
+    empty = [row.get("name") or f"{i}번째 줄" for i, row in enumerate(rows, start=1) if not row.get("message")]
+    if empty:
+        shown = ", ".join(empty[:10]) + (f" 외 {len(empty) - 10}명" if len(empty) > 10 else "")
+        raise SonError(f"{path}: 문구(message)가 비어 있습니다: {shown}")
+    for i, row in enumerate(rows, start=1):
         cards.append(
             CardText(i, row.get("name", ""), row.get("greeting", ""), row["message"],
                      row.get("sender", ""), row.get("source", ""))
@@ -184,22 +192,57 @@ def render_cards(
         slant = float(np.random.default_rng(base_seed).uniform(-0.02, 0.06)) * min(style.messiness, 1.5)
 
     outputs: list[Path] = []
-    pages: list[Page] = []
+    checks: list[dict[str, str]] = []
+    together = PdfWriter(outdir / "all_cards.pdf") if fmt == "pdf" and combined else None
     for card in cards:
         print(f"  [{card.no}/{len(cards)}] {card.name} 쓰는 중", file=sys.stderr)
         st = replace(style, seed=base_seed + card.no * 7919, slant=slant)
-        page = render_page(
-            letter(card.message, to=card.greeting or None, sender=sign(card.sender, closing), date=date), st, pen, options
-        )
-        if page.layout.overflow:
-            print(f"    경고: {card.name} 카드는 글이 넘쳐 일부가 잘렸습니다. 문구를 줄이거나 용지를 키우세요.",
-                  file=sys.stderr)
-        stem = f"{card.no:03d}_{_safe_name(card.name)}"
-        if fmt == "png":
-            outputs.append(save_png(page, outdir / f"{stem}.png"))
-        else:
-            outputs.append(save_pdf([page], outdir / f"{stem}.pdf"))
-            pages.append(page)
-    if fmt == "pdf" and combined and pages:
-        outputs.append(save_pdf(pages, outdir / "all_cards.pdf"))
+        row = {"no": str(card.no), "name": card.name, "file": "", "status": "정상", "issues": ""}
+        checks.append(row)
+        try:
+            page = render_page(
+                letter(card.message, to=card.greeting or None, sender=sign(card.sender, closing), date=date),
+                st, pen, options,
+            )
+        except SonError as exc:
+            row.update(status="실패", issues=str(exc).splitlines()[0])
+            continue
+        issues = check_card(card, page)
+        if issues:
+            row.update(status="확인 필요", issues=" / ".join(issues))
+        path = outdir / f"{card.no:03d}_{_safe_name(card.name)}.{fmt}"
+        outputs.append(save_png(page, path) if fmt == "png" else save_pdf([page], path))
+        row["file"] = path.name
+        if together:
+            together.add(page)
+    write_report(checks, outdir / "report.csv")
+    if together and together.pages:
+        outputs.append(together.close())
     return outputs
+
+
+def check_card(card: CardText, page) -> list[str]:
+    """보내기 전에 사람이 꼭 봐야 할 점을 찾는다."""
+    issues = []
+    if page.layout.overflow:
+        issues.append("글이 넘쳐 일부가 잘림: 문구를 줄이거나 용지를 키우세요")
+    if page.layout.missing:
+        issues.append("쓸 수 없어 빠진 글자: " + " ".join(sorted(page.layout.missing)))
+    if page.layout.uncertain:
+        issues.append("알아보기 어려울 수 있는 글자: " + " ".join(sorted(page.layout.uncertain)))
+    if card.source == "template":
+        issues.append("미리 적어 둔 문구라 받는 사람 특징이 없음")
+    return issues
+
+
+def write_report(rows: list[dict[str, str]], path: Path) -> Path:
+    """카드마다 정상/확인 필요/실패를 적은 점검표."""
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["no", "name", "file", "status", "issues"])
+        writer.writeheader()
+        writer.writerows(rows)
+    bad = [r for r in rows if r["status"] != "정상"]
+    for r in bad[:20]:
+        print(f"    {r['status']}: {r['name']} - {r['issues']}", file=sys.stderr)
+    print(f"  점검: 정상 {len(rows) - len(bad)}장, 확인 필요·실패 {len(bad)}장 → {path}", file=sys.stderr)
+    return path

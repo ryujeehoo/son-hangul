@@ -6,11 +6,10 @@ import pytest
 from sonhangul import cli, penbank
 from sonhangul.batch import sign
 from sonhangul.ink import get_pen
-from sonhangul.jamo import decompose
 from sonhangul.page import PageOptions, letter, render_page
-from sonhangul.penbank import _C0, _J0, _T0, _complete, _drop_period, align, split_jamo
 from sonhangul.realhand import RealHand, compose_glyph, smooth
 from sonhangul.render import HandStyle, Paragraph, layout_text
+from sonhangul.strokesplit import _C0, _J0, _T0, _complete, _drop_period, align, split_jamo
 
 COUNTS = [np.array(_C0, float), np.array(_J0, float), np.array(_T0, float)]
 
@@ -37,7 +36,7 @@ def bank(monkeypatch):
         out = []
         for k in range(n):
             scaled = [s * (1 + 0.02 * k, 1 + 0.03 * k, 1) for s in strokes]
-            out.append({"strokes": scaled, "sim": 1 - 0.01 * k, "split": split_jamo(ch, scaled, COUNTS)})
+            out.append({"strokes": scaled, "split": split_jamo(ch, scaled, COUNTS)})
         return out
 
     glyphs = {"가": samples("가", GA), "나": samples("나", NA), "기": samples("기", GI)}
@@ -197,6 +196,10 @@ def test_cli_style_and_explicit_values(bank, font):
     assert (neat.messiness, neat.wobble) == (0.3, 0.0)
     mixed = built("--style", "neat", "--wobble", "2")[0]
     assert (mixed.messiness, mixed.wobble) == (0.3, 2.0), "직접 준 값이 우선한다"
+    formal = built("--style", "jeongja")[0]
+    assert (formal.font, formal.line_height) == ("jeongja", 1.75)
+    assert built("--style", "brush")[0].font == "butgeulssi"
+    assert built("--style", "brush", "--font", font)[0].font == font
     assert built("--style", "fountain")[1].key == "fountain"
     assert built("--style", "fountain", "--pen", "pencil")[1].key == "pencil"
     assert built("--style", "big-cho")[0].habits.cho > 1
@@ -215,83 +218,47 @@ def test_download_failure_points_to_font_styles(tmp_path, monkeypatch):
         penbank.download(tmp_path / "x.parquet")
 
 
-def test_built_bank_has_readable_common_letters():
-    """은행을 이미 만들어 둔 컴퓨터에서만 확인한다(내려받지 않는다)."""
+def test_choice_list_covers_everyday_letters():
+    """자주 쓰는 2,350자는 모두 고른 표본이 있고, 확인하지 못한 글자는 따로 표시돼 있다."""
+    import json
+
+    listed = json.loads(penbank.CHOICES.read_text(encoding="utf-8"))
+    everyday = [bytes([a, b]).decode("euc-kr") for a in range(0xB0, 0xC9) for b in range(0xA1, 0xFF)]
+    covered = [ch for ch in everyday if ch in listed["glyphs"]]
+    assert len(covered) >= 2250
+    assert not set(listed["glyphs"]) & set(listed["weak"])
+    text = "안녕하세요늘고맙습니다올해도건강하시길바랍니다감사드려요좋은하루보내세요영업팀드림님께김이박최정강조윤장임"
+    assert all(len(listed["glyphs"][ch]) >= 4 for ch in text)
+    assert "Jo YW" in listed["about"]
+
+
+def test_assemble_scales_and_joins_pieces():
+    line = [np.array([[10, 2, 300], [11, 4, 500]], float), np.array([[12, 2, 400], [12, 6, 400]], float)]
+    out = penbank.assemble([[1, 2], [7, 0, 1, 0.5, 0.5, -5, -2], [7, 1, 2, 1, 1, 0, 0]], {7: line})
+    assert out["split"] == (1, 2) and len(out["strokes"]) == 2
+    assert np.allclose(out["strokes"][0][:, :2], [[0, -1], [0.5, 0]])
+    assert np.allclose(out["strokes"][0][:, 2], [0.75, 1.25]), "필압은 그 부분의 중앙값을 1 로"
+
+
+def test_unverified_letters_are_flagged(bank):
+    layout = layout_text([Paragraph("가니")], HandStyle(font="real", size=40, seed=1), width=400)
+    assert layout.uncertain == {"니"}, "표본이 없어 조합한 글자"
+    assert len(layout.glyphs) == 2
+
+
+def test_built_bank_samples_are_whole():
     if not penbank.bank_path().is_file():
         pytest.skip("글자 은행 없음")
     glyphs = penbank.load_bank()["glyphs"]
-    text = "안녕하세요늘고맙습니다올해도건강하시길바랍니다감사드려요좋은하루보내세요사랑해"
-    assert all(ch in glyphs for ch in text)
-    for ch in "하가나다마사자라바화":
-        assert all(_complete(ch, s["strokes"]) for s in glyphs[ch])
-    assert all(decompose(ch) or len(ch) == 1 for ch in glyphs)
-
-
-RIEUL = [_line((.1, .1), (.4, .1), (.4, .25)), _line((.1, .26), (.4, .25)), _line((.1, .27), (.1, .42), (.45, .4))]
-
-
-def test_box_score_tells_mieum_from_rieul():
-    assert penbank.is_clear_box(BOX)
-    assert not penbank.is_clear_box([BOX[0] * (1, .3, 1) + (0, .28, 0), *BOX[1:]]), "왼쪽 벽이 짧으면 흐린 ㅁ"
-    gap = [BOX[0] - (0.02, 0, 0), BOX[1], BOX[2] + (0, 0.03, 0)]
-    assert penbank.box_score(gap) >= penbank.BOX_CLEAR, "획 사이의 작은 틈은 봐준다"
-    assert penbank.box_score(RIEUL) < 0.05
-    assert penbank.box_score(BOX[1:]) < penbank.BOX_CLEAR, "왼쪽 벽이 없으면 ㄹ 처럼 읽힌다"
-
-
-def test_blurred_mieum_is_dropped_or_repaired():
-    top = [s * (1, .45, 1) - (0, .25, 0) for s in KIYEOK]
-    stem = [s * (1, .5, 1) - (0, .25, 0) for s in I]
-
-    def sample(jong):
-        return {"strokes": top + stem + jong, "sim": 0.9, "split": (1, 2)}
-
-    bad = BOX[1:]
-    bank = {"김": [sample(BOX), sample(bad), sample(BOX)] + [sample(BOX)] * 3, "짐": [sample(bad)], "기": [sample([])]}
-    penbank.fix_mieum(bank, COUNTS)
-    assert len(bank["김"]) == 5, "흐린 표본만 빠진다"
-    assert len(bank["짐"]) == 1
-    fixed = bank["짐"][0]
-    assert penbank.box_score(fixed["strokes"][fixed["split"][1]:]) >= penbank.BOX_CLEAR
-    assert np.array_equal(fixed["strokes"][0], top[0]), "받침 말고는 그대로"
-    assert len(bank["기"]) == 1
-
-
-def test_blurred_initial_mieum_is_dropped_or_repaired():
-    good = {"strokes": BOX + A, "sim": 0.9, "split": (3, 5)}
-    bad = {"strokes": BOX[1:] + A, "sim": 0.95, "split": (2, 4)}
-    bank = {"마": [bad] + [good] * 4, "먀": [bad]}
-    penbank.fix_mieum(bank, COUNTS)
-    assert len(bank["마"]) == 4 and all(s is good for s in bank["마"])
-    fixed = bank["먀"][0]
-    assert fixed["split"] == (3, 5) and penbank.is_clear_box(fixed["strokes"][:3])
-    assert all(np.array_equal(x, y) for x, y in zip(fixed["strokes"][3:], A)), "모음은 그대로"
-
-
-def test_built_bank_keeps_vowels_after_repair():
-    if not penbank.bank_path().is_file():
-        pytest.skip("글자 은행 없음")
-    glyphs = penbank.load_bank()["glyphs"]
-    for ch in "맙맞많망말마만맑":
-        assert len(glyphs[ch]) >= 3, ch
+    for ch in "하가나다마사자라바화맙맞많말김팀님림":
         for s in glyphs[ch]:
-            assert penbank._side_branch(s["strokes"]) is True, f"{ch} 의 ㅏ 가 사라졌다"
-
-
-def test_built_bank_has_no_blurred_mieum():
-    if not penbank.bank_path().is_file():
-        pytest.skip("글자 은행 없음")
-    glyphs = penbank.load_bank()["glyphs"]
-    for ch in "팀림님힘감함음임심김":
-        assert len(glyphs[ch]) >= 4, ch
-        for s in glyphs[ch]:
-            assert penbank.box_score(s["strokes"][s["jong"]:]) >= 0.10, ch
+            assert _complete(ch, s["strokes"]), ch
 
 
 def test_cli_versions(bank, font, tmp_path):
-    from sonhangul.versions import VERSIONS
+    from sonhangul.versions import STYLES
 
     out = tmp_path / "v.png"
     assert cli.main(["render", "가나 기가", "--versions", "--seed", "1", "--width", "400", "-o", str(out)]) == 0
     assert (tmp_path / "v_all.png").is_file()
-    assert len(list(tmp_path.glob("v_[0-9]_*.png"))) == len(VERSIONS)
+    assert len(list(tmp_path.glob("v_[0-9]*_*.png"))) == len(STYLES)

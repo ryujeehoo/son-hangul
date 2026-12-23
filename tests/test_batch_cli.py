@@ -109,3 +109,38 @@ def test_compose_all_keeps_order_when_parallel(tmp_path, monkeypatch):
     people = [Recipient("첫째"), Recipient("둘째"), Recipient("셋째")]
     cards = B.compose_all(people, Settings(nvidia_api_key="nvapi-x", cache_dir=tmp_path), jobs=3)
     assert [(c.no, c.name, c.message) for c in cards] == [(1, "첫째", "첫째에게"), (2, "둘째", "둘째에게"), (3, "셋째", "셋째에게")]
+
+
+def test_one_failure_does_not_stop_the_batch(tmp_path, monkeypatch):
+    """수백 명 가운데 한 명이 실패해도 나머지 문구는 만들고, 누가 실패했는지 남긴다."""
+    from sonhangul import batch as B
+    from sonhangul.compose import Message, Recipient
+    from sonhangul.config import Settings
+
+    def flaky(r, settings, **kw):
+        if r.name == "둘째":
+            raise SonError("LLM API 오류 503\n자세한 내용")
+        return [Message(f"{r.name} 고마워요", "llm")]
+
+    monkeypatch.setattr(B, "compose", flaky)
+    cards = B.compose_all([Recipient(n) for n in ("첫째", "둘째", "셋째")], Settings(nvidia_api_key="x", cache_dir=tmp_path))
+    assert [(c.name, c.source) for c in cards] == [("첫째", "llm"), ("둘째", "error"), ("셋째", "llm")]
+    with pytest.raises(SonError, match="둘째"):
+        read_messages(write_messages(cards, tmp_path / "m.csv"))
+
+
+def test_report_flags_cards_that_need_a_look(font, tmp_path):
+    messages = write_messages(
+        [
+            CardText(1, "김하늘", "김하늘 님께", "늘 고맙습니다.", "서연", "llm"),
+            CardText(2, "이도윤", "이도윤 님께", "고맙습니다 \U0001F600", "서연", "llm"),
+            CardText(3, "박지우", "박지우 님께", "늘 고맙습니다.", "서연", "template"),
+        ],
+        tmp_path / "m.csv",
+    )
+    out = tmp_path / "o"
+    assert cli.main(["batch", "--messages", str(messages), "--font", font, "--page", "a6", "--dpi", "72", "-o", str(out)]) == 0
+    rows = list(csv.DictReader(open(out / "report.csv", encoding="utf-8-sig")))
+    assert [r["status"] for r in rows] == ["정상", "확인 필요", "확인 필요"]
+    assert "빠진 글자" in rows[1]["issues"] and "특징이 없음" in rows[2]["issues"]
+    assert (out / "all_cards.pdf").read_bytes().startswith(b"%PDF")
