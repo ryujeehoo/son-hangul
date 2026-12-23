@@ -18,8 +18,8 @@ def crop(al):
 def job(a):
     import ocr; from sonhangul.render import render_text,HandStyle; from sonhangul.ink import get_pen; from sonhangul import realhand as R; from sonhangul.penbank import load_bank
     t,sd,mess=a; g=load_bank()["glyphs"]; log=[]; orig=R.RealHand.pick
-    def pick(self,c):
-        s=orig(self,c); log.append((c,next((i for i,x in enumerate(g.get(c,[])) if x is s),-1))); return s
+    def pick(self,c,swap=0):
+        s=orig(self,c,swap); log.append((c,next((i for i,x in enumerate(g.get(c,[])) if x is s),-1))); return s
     R.RealHand.pick=pick
     try: al=render_text(t,HandStyle(size=56,seed=sd,messiness=mess,wobble=0),get_pen("gel"),width=2200).alpha
     finally: R.RealHand.pick=orig

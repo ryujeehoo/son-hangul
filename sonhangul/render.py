@@ -46,6 +46,7 @@ class HandStyle:
     seed: int | None = None
     slant: float | None = None  # 글 전체 기울임. None 이면 시드로 정한다(같은 사람이 쓴 여러 장은 같은 값으로).
     tidy: float = 0.0  # 실제 획으로 쓸 때 반듯한 정도. 1 이면 반듯한 표본만 골라 기운 획을 바로잡고 간격을 고르게 한다
+    swaps: dict[int, int] = field(default_factory=dict)  # 자동 검수가 바꾼 글자 {자리: 몇 번째 다른 표본}
     flow: float = 0.0  # 실제 획으로 쓸 때 이어 쓴 정도. 0 = 고루 섞음, 1 = 획을 이어 쓴 표본 위주로 부드럽게
 
 
@@ -54,6 +55,8 @@ class PlacedGlyph:
     ch: str
     contours: list[np.ndarray]  # 출력 픽셀 좌표, y 는 아래가 +
     strokes: list[np.ndarray] | None = None  # 실제 획으로 쓴 글자: (N, 3) x, y, 필압(1 이 보통)
+    line: int = 0  # 몇 번째 줄
+    space: bool = False  # 앞에 띄어쓰기가 있는지
 
 
 @dataclass
@@ -67,6 +70,9 @@ class Layout:
     next_line: int = 0  # 줄 노트에서 다음에 쓸 줄 번호
     content_height: float = 0.0  # 여백을 포함해 글이 차지한 높이
     uncertain: set[str] = field(default_factory=set)  # 쓰기는 했지만 남이 못 알아볼 수 있는 글자
+    doubts: list[tuple[str, str]] = field(default_factory=list)  # 자동 검수에서 끝내 못 읽은 (글자, 낱말)
+    fixed: int = 0  # 자동 검수가 고쳐 쓴 글자 수
+    proofed: bool = False  # 자동 검수를 했는지
 
     def translate(self, dx: float, dy: float) -> None:
         for g in self.glyphs:

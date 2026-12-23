@@ -6,7 +6,7 @@ import pyarrow.parquet as pq
 def read(t,font,force=None):
     import ocr; from sonhangul.render import render_text,HandStyle; from sonhangul.ink import get_pen; from sonhangul import realhand as R
     if force is not None:
-        ch,i=force; orig=R.RealHand.pick; R.RealHand.pick=lambda self,c: self.glyphs[ch][i] if c==ch else (self.glyphs[c][0] if self.glyphs.get(c) else orig(self,c))
+        ch,i=force; orig=R.RealHand.pick; R.RealHand.pick=lambda self,c,swap=0: self.glyphs[ch][i] if c==ch else (self.glyphs[c][0] if self.glyphs.get(c) else orig(self,c,swap))
     try: al=render_text(t,HandStyle(font=font,size=56,seed=1,messiness=.3 if font=="real" else 1,wobble=0),get_pen("gel"),width=700).alpha
     finally:
         if force is not None: R.RealHand.pick=orig

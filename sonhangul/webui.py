@@ -15,6 +15,7 @@ from .habits import PRESETS, Habits, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
 from .paper import DEFAULT_PAPER, PAPERS
+from .proof import describe_doubts
 from .render import HandStyle
 from .versions import STYLES, apply_style
 
@@ -37,7 +38,7 @@ def make_page(text, to, sender, font, pen, paper, page_name, size_mm, messiness,
     style, styled_pen = apply_style(look or "basic", HandStyle(size=size, seed=int(seed)), get_pen(pen))
     style = replace(style, font=font, messiness=float(messiness), wobble=float(wobble),
                     habits=style.habits if habits == Habits() else habits)
-    options = PageOptions(width=width, height=height, paper=paper, valign=valign, dpi=dpi)
+    options = PageOptions(width=width, height=height, paper=paper, valign=valign, dpi=dpi, proof=True)
     content = letter(text, to=(to or "").strip() or None, sender=(sender or "").strip() or None)
     return render_page(content, style, styled_pen if pen == DEFAULT_PEN else get_pen(pen), options)
 
@@ -70,6 +71,10 @@ def build():
             note.append(f"글이 넘쳐서 글씨를 줄였습니다({page.size / page.dpi * 25.4:.1f}mm).")
         if page.layout.overflow:
             note.append("글이 종이에 다 들어가지 않았습니다.")
+        if page.layout.doubts:
+            note.append("확인해 보세요. 기계가 잘못 읽은 글자: " + describe_doubts(page.layout.doubts))
+        if page.layout.uncertain:
+            note.append("알아보기 어려울 수 있는 글자: " + " ".join(sorted(page.layout.uncertain)))
         if page.layout.missing:
             note.append("폰트에 없는 글자: " + " ".join(sorted(page.layout.missing)))
         return page.image, [str(png), str(pdf)], " ".join(note)

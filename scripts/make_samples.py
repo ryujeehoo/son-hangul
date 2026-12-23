@@ -60,13 +60,13 @@ def main() -> None:
 
     # 실제 획으로 쓴 카드 (획 자료: penbank.ATTRIBUTION, CC BY-SA 4.0)
     real = render_page(paras, HandStyle(font="real", size=40, seed=21), get_pen("gel"),
-                       PageOptions(width=w, height=h, paper="plain", valign="center", dpi=150))
+                       PageOptions(width=w, height=h, paper="plain", valign="center", dpi=150, proof=True))
     save_jpg(real.image, "real.jpg")
 
     # 스타일: 자주 쓰는 네 가지, 그리고 전체
     paras2 = letter("올해도 변함없이 믿고 함께해 주셔서 진심으로 감사드립니다. 보내 주신 마음 오래 기억하겠습니다. 새해에도 늘 건강하시길 바랍니다.",
                     to="김하늘 님께", sender="온새미 커피 대표 강민재 드림", date="2026. 12. 23.")
-    options = PageOptions(width=w, height=h, paper="plain", valign="center", dpi=150)
+    options = PageOptions(width=w, height=h, paper="plain", valign="center", dpi=150, proof=True)
     items = []
     for key in ("basic", "neat", "tidy", "flow"):
         style, pen = apply_style(key, HandStyle(size=37, seed=5), get_pen("gel"))

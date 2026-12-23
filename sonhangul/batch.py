@@ -18,8 +18,10 @@ from .compose import Message, Recipient, compose, normalize_length
 from .config import Settings
 from .errors import SonError
 from .export import PdfWriter, save_pdf, save_png
+from .fonts import REAL_FONT
 from .ink import Pen
 from .page import PageOptions, letter, render_page
+from .proof import describe_doubts
 from .render import HandStyle
 
 # CSV 머리글: 영어와 한글 둘 다 받는다.
@@ -193,6 +195,7 @@ def render_cards(
 
     outputs: list[Path] = []
     checks: list[dict[str, str]] = []
+    fixed = 0
     together = PdfWriter(outdir / "all_cards.pdf") if fmt == "pdf" and combined else None
     for card in cards:
         print(f"  [{card.no}/{len(cards)}] {card.name} 쓰는 중", file=sys.stderr)
@@ -207,7 +210,8 @@ def render_cards(
         except SonError as exc:
             row.update(status="실패", issues=str(exc).splitlines()[0])
             continue
-        issues = check_card(card, page)
+        fixed += page.layout.fixed
+        issues = check_card(card, page, options.proof and st.font == REAL_FONT)
         if issues:
             row.update(status="확인 필요", issues=" / ".join(issues))
         path = outdir / f"{card.no:03d}_{_safe_name(card.name)}.{fmt}"
@@ -215,19 +219,25 @@ def render_cards(
         row["file"] = path.name
         if together:
             together.add(page)
+    if fixed:
+        print(f"  자동 검수: 잘못 읽힌 글자 {fixed}개를 고쳐 썼습니다.", file=sys.stderr)
     write_report(checks, outdir / "report.csv")
     if together and together.pages:
         outputs.append(together.close())
     return outputs
 
 
-def check_card(card: CardText, page) -> list[str]:
+def check_card(card: CardText, page, proof: bool = False) -> list[str]:
     """보내기 전에 사람이 꼭 봐야 할 점을 찾는다."""
     issues = []
     if page.layout.overflow:
         issues.append("글이 넘쳐 일부가 잘림: 문구를 줄이거나 용지를 키우세요")
     if page.layout.missing:
         issues.append("쓸 수 없어 빠진 글자: " + " ".join(sorted(page.layout.missing)))
+    if page.layout.doubts:
+        issues.append("기계가 잘못 읽은 글자: " + describe_doubts(page.layout.doubts))
+    if proof and not page.layout.proofed:
+        issues.append("자동 검수를 하지 못함: 글자를 눈으로 확인하세요")
     if page.layout.uncertain:
         issues.append("알아보기 어려울 수 있는 글자: " + " ".join(sorted(page.layout.uncertain)))
     if card.source == "template":

@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 from .errors import SonError
+from .fonts import REAL_FONT
 from .ink import Pen
 from .paper import DEFAULT_PAPER, composite, get_paper, make_paper
 from .render import HandStyle, Layout, Paragraph, layout_text, render_ink
@@ -45,6 +46,7 @@ class PageOptions:
     paper: str = DEFAULT_PAPER
     valign: str = "top"  # top | center (높이가 정해진 카드에서만 의미가 있다)
     fit: bool = True  # 글이 넘치면 글씨를 줄여서 맞춘다
+    proof: bool = False  # 쓴 글자를 기계로 다시 읽어 틀린 것만 고쳐 쓸지(실제 획 글씨체에서만)
     ss: int = 3  # 글자를 몇 배로 크게 그렸다 줄일지(윤곽 품질)
     dpi: int = 300
 
@@ -87,9 +89,11 @@ def render_page(
     width, fixed_h = options.width, options.height
     size = float(style.size)
     shrunk = False
-    rules: list[float] = []
-    for _ in range(14):
-        st = replace(style, size=size)
+
+    def arrange(size: float, swaps: dict[int, int]):
+        """글씨 크기를 정해 한 번 배치한다."""
+        rules: list[float] = []
+        st = replace(style, size=size, swaps=swaps)
         if options.margin is not None:
             margin = options.margin
         elif fixed_h is not None:
@@ -124,11 +128,22 @@ def render_page(
             overflow = fixed_h is not None and layout.content_height > fixed_h
             if options.valign == "center" and fixed_h is not None and not overflow:
                 layout.translate(0, (fixed_h - layout.content_height) * 0.45)
+        return layout, overflow, rules, margin
+
+    for _ in range(14):
+        layout, overflow, rules, margin = arrange(size, {})
         if not overflow or not options.fit or fixed_h is None:
             break
         size *= 0.93
         shrunk = True
 
+    if options.proof and style.font == REAL_FONT:
+        from .proof import proofread
+
+        try:
+            layout = proofread(lambda swaps: arrange(size, swaps)[0], size, pen.nib)
+        except SonError:  # 검수를 못 해도 글씨는 쓴다. layout.proofed 가 False 로 남고, 까닭은 proof 가 알린다.
+            pass
     layout.overflow = bool(overflow)
     height = layout.height
     if info.ruled:

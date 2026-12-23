@@ -15,6 +15,7 @@ from .habits import PRESETS, Habits, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen, parse_color
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
 from .paper import DEFAULT_PAPER, PAPERS
+from .proof import describe_doubts
 from .render import HandStyle, Paragraph
 from .versions import STYLES, apply_style
 
@@ -58,6 +59,8 @@ def _add_style_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--height", type=int, help="이미지 높이(px). 안 주면 글 길이에 맞춘다")
     g.add_argument("--margin-mm", type=float, help="여백(mm). 용지와 같이 쓴다")
     g.add_argument("--valign", choices=("top", "center"), help="세로 위치 (기본: 카드는 center, A4 는 top)")
+    g.add_argument("--no-proof", action="store_true",
+                   help="자동 검수(쓴 글자를 기계로 다시 읽어 틀린 것만 고쳐 쓰기)를 하지 않는다")
     g.add_argument("--no-fit", action="store_true", help="글이 넘쳐도 글씨를 줄이지 않는다")
 
 
@@ -108,12 +111,16 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
         log(f"글씨 출처(나눠 줄 때 표시): {ATTRIBUTION}")
     options = PageOptions(
         width=width, height=height, margin=margin, paper=paper,
-        valign=valign, fit=not args.no_fit, dpi=dpi,
+        valign=valign, fit=not args.no_fit, dpi=dpi, proof=not args.no_proof,
     )
     return style, pen, options
 
 
 def _report(page) -> None:
+    if page.layout.fixed > 0:
+        log(f"자동 검수: 잘못 읽힌 글자 {page.layout.fixed}개를 고쳐 썼습니다.")
+    if page.layout.doubts:
+        log("확인 권장: 기계가 잘못 읽은 글자 " + describe_doubts(page.layout.doubts))
     if page.layout.uncertain:
         log("확인 권장: 알아보기 어려울 수 있는 글자 " + " ".join(sorted(page.layout.uncertain)))
     if page.layout.missing:

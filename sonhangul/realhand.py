@@ -178,8 +178,11 @@ class RealHand:
         self.missing: set[str] = set()
         self._font: FontChain | None = None
 
-    def pick(self, ch: str) -> dict | None:
-        """표본 하나를 고른다. 흐트러짐이 작으면 평균 모양에 가까운 것 몇 개, 크면 모두에서 고른다."""
+    def pick(self, ch: str, swap: int = 0) -> dict | None:
+        """표본 하나를 고른다. 흐트러짐이 작으면 평균 모양에 가까운 것 몇 개, 크면 모두에서 고른다.
+
+        swap 이 있으면 원래 고른 것 대신 그만큼 뒤의 다른 표본을 준다. 난수와 기록은 그대로 두어 다른 글자가 바뀌지 않는다.
+        """
         samples = self.glyphs.get(ch) if ch not in _MARKS or ch == "." else None
         if ch == ".":
             samples = None
@@ -189,20 +192,33 @@ class RealHand:
             if ch not in self.made:
                 self.made[ch] = compose_glyph(ch, self.glyphs) or self._mark(ch)
             return self.made[ch]
+        everything = samples
         if self.tidy > 0:
             samples = self._straight(ch, samples)
         elif self.flow > 0:
             samples = self._joined(ch, samples)
         if self.messiness <= 0:
-            return samples[0]
+            return self._other(samples, everything, 0, [], swap)
         # 단정한 글씨도 줄과 크기만 고를 뿐 글자 모양은 쓸 때마다 다르다. 표본을 너무 줄이면 도장처럼 보인다.
         pool = min(len(samples), max(6, int(round(8 * self.messiness))))
         used = self.recent.setdefault(ch, [])
         free = [i for i in range(pool) if i not in used] or list(range(pool))
         i = int(self.rng.choice(free))
+        chosen = self._other(samples, everything, i, used, swap)
         used.append(i)
         del used[: max(0, len(used) - pool // 2)]  # 바로 앞에 쓴 모양이 또 나오지 않게
-        return samples[i]
+        return chosen
+
+    @staticmethod
+    def _other(samples: list[dict], everything: list[dict], i: int, used: list[int], swap: int) -> dict:
+        """스타일에 맞는 표본부터, 바로 앞에 쓴 것은 뒤로 미루고, 모자라면 나머지 표본에서 고른다."""
+        if swap <= 0:
+            return samples[i]
+        order = [(i + k) % len(samples) for k in range(1, len(samples))]
+        pool = [samples[j] for j in order if j not in used] + [samples[j] for j in order if j in used]
+        mine = {id(s) for s in samples}
+        pool += [s for s in everything if id(s) not in mine]
+        return pool[(swap - 1) % len(pool)] if pool else samples[i]
 
     def _joined(self, ch: str, samples: list[dict]) -> list[dict]:
         """획을 이어 쓴(획수가 적은) 표본만 남긴다. 모두 읽히는 것으로 확인된 표본이라 흘려도 알아볼 수 있다."""
@@ -316,7 +332,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
     used: list[float] = []
     y = top + size * 0.95
     line_index, overflow = first_line, False
-    for text, align, before in rows:
+    for row, (text, align, before) in enumerate(rows):
         if baselines is not None:
             line_index += int(round(before))
             if line_index >= len(baselines):
@@ -337,7 +353,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
             if ch == " ":
                 gap += SPACE * rng.uniform(0.88, 1.15)
                 continue
-            sample = hand.pick(ch)
+            sample = hand.pick(ch, style.swaps.get(len(placed) + len(items), 0))
             if sample is None:
                 gap += 0.3
                 continue
@@ -378,7 +394,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
                 else:
                     loose = 0.05 if ch in _MARKS or before_mark else 0.0  # 숫자는 붙여 쓰면 읽기 어렵다
                     x += _advance(prev, dense, prev_w, GAP + loose + 0.05 * style.tidy + rng.normal(0, 0.02) * m) + track
-            items.append((ch, out, is_stroke, x))
+            items.append((ch, out, is_stroke, x, gap > 0))
             prev, prev_w, gap = dense, w, 0.0
             before_mark = ch in _MARKS
         total = (x + prev_w) * unit
@@ -388,7 +404,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
             offset = left + (max_w - total) / 2
         else:
             offset = left + abs(rng.normal(0, 0.05 * size)) * wob
-        for ch, shapes, is_stroke, gx in items:
+        for ch, shapes, is_stroke, gx, spaced in items:
             px = []
             for q in shapes:
                 x_px = offset + (gx + q[:, 0]) * unit
@@ -396,9 +412,9 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
                 px.append(np.c_[x_px, y_px, q[:, 2]] if is_stroke else np.c_[x_px, y_px])
             if is_stroke:
                 px = [smooth(s, max(0.5, 0.012 * size)) for s in px]
-                placed.append(PlacedGlyph(ch, [s[:, :2] for s in px], px))
+                placed.append(PlacedGlyph(ch, [s[:, :2] for s in px], px, row, spaced))
             else:
-                placed.append(PlacedGlyph(ch, px))
+                placed.append(PlacedGlyph(ch, px, None, row, spaced))
         used.append(base + 0.35 * unit if baselines is None else baselines[line_index - 1])
 
     end = y if baselines is None else (used[-1] if used else top) + line_h

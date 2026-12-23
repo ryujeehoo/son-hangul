@@ -24,6 +24,7 @@ handwrite batch examples/recipients.csv --page a6 --compose-only -o out
 | --- | --- |
 | `sonhangul/realhand.py`, `penbank.py` | 기본 글씨체 `real` — 실제 사람 획(데이터셋)으로 쓰기 |
 | `sonhangul/data/readable.json` | 글자마다 쓸 표본 목록. 판독기로 읽히는 것만 담음(`scripts/legibility` 로 다시 만듦, 손으로 고치지 않기) |
+| `sonhangul/proof.py` | 자동 검수: 쓴 글자를 판독기로 다시 읽어 틀린 것만 다른 표본으로 바꿈(`--no-proof` 로 끔) |
 | `sonhangul/strokesplit.py` | 줄 단위 획을 글자로 나누기. 위 목록을 다시 만들 때만 씀 |
 | `sonhangul/versions.py` | 글씨 스타일 10가지: 하나 고르기(`--style neat`), 모두 뽑기(`render --versions`) |
 | `sonhangul/fonts.py` | 폰트 글씨체 다운로드·관리 (`fonts/_downloads/`) |
