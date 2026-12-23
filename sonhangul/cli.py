@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from . import __version__
 from .config import Settings, load_env
 from .errors import SonError
 from .fonts import DEFAULT_FONT, FONTS, REAL_FONT, REAL_NAME, download_font, font_path
-from .habits import PRESETS, get_habits
+from .habits import PRESETS, Habits, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen, parse_color
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
 from .paper import DEFAULT_PAPER, PAPERS
 from .render import HandStyle, Paragraph
+from .versions import STYLES, apply_style
 
 
 def log(msg: str) -> None:
@@ -30,10 +32,11 @@ def _add_style_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--size", type=float, help="글씨 크기(px). 용지를 고르면 대신 --size-mm 을 쓰는 편이 쉽다")
     g.add_argument("--size-mm", type=float, help="글씨 크기(mm). 용지(--page)와 같이 쓴다 (기본 6.5mm, A4 는 5.5mm)")
     g.add_argument("--line-height", type=float, default=1.6, help="줄 간격(글씨 크기의 배수, 기본 1.6)")
+    g.add_argument("--style", default="basic", choices=list(STYLES),
+                   help="글씨 스타일: " + ", ".join(f"{k}({v[1]})" for k, v in STYLES.items()) + ". 따로 준 값이 우선한다")
     g.add_argument("--messiness", type=float,
-                   help="쓸 때마다 달라지는 정도. 0 = 늘 같은 모양, 1 = 또박또박, 2 = 흘려 씀, 3 = 급하게 쓴 쪽지 "
-                        "(기본: real 0.3, 폰트 1)")
-    g.add_argument("--wobble", type=float, help="줄이 기울고 휘는 정도. 0 = 곧게, 3 = 삐뚤빼뚤 (기본: real 0, 폰트 1)")
+                   help="쓸 때마다 달라지는 정도. 0 = 폰트 그대로, 1 = 또박또박(기본), 2 = 흘려 씀, 3 = 급하게 쓴 쪽지")
+    g.add_argument("--wobble", type=float, help="줄이 기울고 휘는 정도. 0 = 자 대고 쓴 듯 곧게, 1 = 기본, 3 = 삐뚤빼뚤")
     g.add_argument("--seed", type=int, help="같은 숫자면 같은 결과가 나온다")
 
     g = p.add_argument_group("필체 버릇 (글 전체에 일관되게 나타나는 습관)")
@@ -89,9 +92,18 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
     )
     style = HandStyle(
         font=args.font, size=float(size), line_height=args.line_height,
-        messiness=None if args.messiness is None else max(0.0, args.messiness),
-        wobble=None if args.wobble is None else max(0.0, args.wobble), habits=habits, seed=args.seed,
+        messiness=1.0, wobble=1.0, habits=habits, seed=args.seed,
     )
+    chosen, styled_pen = apply_style(args.style, style, pen)
+    # 직접 준 값은 스타일보다 앞선다.
+    style = replace(
+        chosen,
+        messiness=chosen.messiness if args.messiness is None else max(0.0, args.messiness),
+        wobble=chosen.wobble if args.wobble is None else max(0.0, args.wobble),
+        habits=chosen.habits if habits == Habits() else habits,
+    )
+    if args.pen == DEFAULT_PEN and not args.color:
+        pen = styled_pen
     options = PageOptions(
         width=width, height=height, margin=margin, paper=paper,
         valign=valign, fit=not args.no_fit, dpi=dpi,

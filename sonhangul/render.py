@@ -34,33 +34,17 @@ class Paragraph:
     space_before: float = 0.0  # 줄 높이의 배수
 
 
-def default_looseness(font: str) -> tuple[float, float]:
-    """글씨체에 맞는 (흐트러짐, 줄 흔들림) 기본값.
-
-    실제 획은 표본마다 모양이 다르므로 줄과 크기를 고르게 잡아도 사람 글씨로 보인다.
-    폰트 글씨는 모양이 하나뿐이라 조금 흐트러뜨려야 도장 같지 않다.
-    """
-    return (0.3, 0.0) if font == REAL_FONT else (1.0, 1.0)
-
-
 @dataclass
 class HandStyle:
     font: str = DEFAULT_FONT
     size: float = 56.0  # px. 글자 높이가 평균 size * 0.8 쯤 된다
     line_height: float = 1.6  # size 의 배수
     tracking: float = 0.0  # 글자 사이 추가 간격(size 의 배수)
-    messiness: float | None = None  # 0 = 늘 같은 모양, 1 = 또박또박, 2 = 흘려 씀, 3 = 급하게 쓴 쪽지. None = 글씨체에 맞는 기본값
-    wobble: float | None = None  # 줄이 기울고 휘는 정도. 0 = 곧게. None = 글씨체에 맞는 기본값
+    messiness: float = 1.0  # 0 = 폰트 그대로, 1 = 또박또박 쓴 사람, 2 = 흘려 쓴 사람, 3 = 급하게 쓴 쪽지
+    wobble: float = 1.0  # 줄이 기울고 휘는 정도. 0 = 곧게
     habits: Habits = field(default_factory=Habits)  # 필체 버릇
     seed: int | None = None
     slant: float | None = None  # 글 전체 기울임. None 이면 시드로 정한다(같은 사람이 쓴 여러 장은 같은 값으로).
-
-    def __post_init__(self):
-        messiness, wobble = default_looseness(self.font)
-        if self.messiness is None:
-            self.messiness = messiness
-        if self.wobble is None:
-            self.wobble = wobble
 
 
 @dataclass

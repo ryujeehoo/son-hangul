@@ -170,9 +170,11 @@ def test_cli_uses_real_handwriting_by_default(bank, tmp_path, capsys):
     assert "Jo YW" in capsys.readouterr().err, "출처 표시가 필요한 글씨체임을 알린다"
 
 
-def test_default_real_style_is_neat_but_not_stamped(bank):
-    """기본값: 줄은 곧고 크기는 고르되, 같은 글자의 모양은 계속 달라야 한다."""
-    style = HandStyle(size=100, seed=2)
+def test_neat_style_is_even_but_not_stamped(bank):
+    """단정하게: 줄은 곧고 크기는 고르되, 같은 글자의 모양은 계속 달라야 한다."""
+    from sonhangul.versions import apply_style
+
+    style, _ = apply_style("neat", HandStyle(size=100, seed=2), get_pen("gel"))
     assert (style.messiness, style.wobble) == (0.3, 0.0)
     layout = layout_text([Paragraph("가" * 12)], style, width=3000)
     boxes = [np.concatenate(g.strokes) for g in layout.glyphs]
@@ -181,9 +183,24 @@ def test_default_real_style_is_neat_but_not_stamped(bank):
     assert np.ptp([np.ptp(p[:, 1]) for p in boxes]) < 6, "크기가 고르다"
     hand = RealHand(np.random.default_rng(1), style.messiness)
     assert len({id(hand.pick("가")) for _ in range(40)}) >= 5
-    font_style = HandStyle(font="nanum-pen")
-    assert (font_style.messiness, font_style.wobble) == (1.0, 1.0)
-    assert HandStyle(messiness=2, wobble=1).messiness == 2
+    assert (HandStyle().messiness, HandStyle().wobble) == (1.0, 1.0), "기본은 조금씩 다른 자연스러운 글씨"
+
+
+def test_cli_style_and_explicit_values(bank, font):
+    def built(*extra):
+        args = cli.build_parser().parse_args(["render", "가", *extra])
+        style, pen, _ = cli._style_and_options(args, for_pdf=False)
+        return style, pen
+
+    assert (built()[0].messiness, built()[0].wobble) == (1.0, 1.0)
+    neat = built("--style", "neat")[0]
+    assert (neat.messiness, neat.wobble) == (0.3, 0.0)
+    mixed = built("--style", "neat", "--wobble", "2")[0]
+    assert (mixed.messiness, mixed.wobble) == (0.3, 2.0), "직접 준 값이 우선한다"
+    assert built("--style", "fountain")[1].key == "fountain"
+    assert built("--style", "fountain", "--pen", "pencil")[1].key == "pencil"
+    assert built("--style", "big-cho")[0].habits.cho > 1
+    assert built("--style", "big-cho", "--cho", "0.8")[0].habits.cho == 0.8
 
 
 def test_download_failure_points_to_font_styles(tmp_path, monkeypatch):

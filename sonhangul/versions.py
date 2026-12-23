@@ -1,4 +1,4 @@
-"""같은 글을 여러 버전으로 써서 나란히 견줘 본다."""
+"""글씨 스타일. 하나를 골라 쓰거나(--style), 모두 써서 나란히 견줘 본다(--versions)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .render import HandStyle
 # (파일 이름, 설명, 흐트러짐, 줄 흔들림, 버릇 값, 펜). None 은 사용자가 고른 값을 그대로 쓴다.
 VERSIONS: list[tuple[str, str, float | None, float | None, dict[str, float] | None, str | None]] = [
     ("basic", "기본", None, None, None, None),
-    ("relaxed", "조금 풀어서", 1.4, 1.2, None, None),
+    ("neat", "단정하게", 0.3, 0.0, None, None),
     ("casual", "편하게 흘려서", 2.8, 2.2, None, None),
     ("big-cho", "자음을 크게", None, None, {"cho": 1.35, "vowel": 0.92}, None),
     ("small-vowel", "모음을 짧게", None, None, {"vowel_v": 0.62, "vowel_h": 0.70}, None),
@@ -25,17 +25,29 @@ VERSIONS: list[tuple[str, str, float | None, float | None, dict[str, float] | No
 ]
 
 
-def render_versions(content, style: HandStyle, pen: Pen, options: PageOptions) -> list[tuple[str, str, Page]]:
-    out = []
-    for i, (key, name, mess, wob, habit, pen_key) in enumerate(VERSIONS):
-        st = replace(
+STYLES = {v[0]: v for v in VERSIONS}
+
+
+def apply_style(key: str, style: HandStyle, pen: Pen) -> tuple[HandStyle, Pen]:
+    """스타일이 정해 둔 값만 바꾸고 나머지는 그대로 둔다."""
+    _, _, mess, wob, habit, pen_key = STYLES[key]
+    return (
+        replace(
             style,
             messiness=style.messiness if mess is None else mess,
             wobble=style.wobble if wob is None else wob,
             habits=style.habits if habit is None else replace(Habits(), **habit),
-            seed=None if style.seed is None else style.seed + i * 101,  # 버전마다 새로 쓴 것처럼
-        )
-        out.append((key, name, render_page(content, st, get_pen(pen_key) if pen_key else pen, options)))
+        ),
+        get_pen(pen_key) if pen_key else pen,
+    )
+
+
+def render_versions(content, style: HandStyle, pen: Pen, options: PageOptions) -> list[tuple[str, str, Page]]:
+    out = []
+    for i, (key, name, *_) in enumerate(VERSIONS):
+        st, used_pen = apply_style(key, style, pen)
+        st = replace(st, seed=None if style.seed is None else style.seed + i * 101)  # 버전마다 새로 쓴 것처럼
+        out.append((key, name, render_page(content, st, used_pen, options)))
     return out
 
 
