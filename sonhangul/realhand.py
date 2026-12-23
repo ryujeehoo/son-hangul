@@ -129,7 +129,7 @@ class RealHand:
         self._font: FontChain | None = None
 
     def pick(self, ch: str) -> dict | None:
-        """표본 하나를 고른다. 흐트러짐이 작으면 평균 모양에 가까운 것만, 크면 모두에서 고른다."""
+        """표본 하나를 고른다. 흐트러짐이 작으면 평균 모양에 가까운 것 몇 개, 크면 모두에서 고른다."""
         samples = self.glyphs.get(ch) if ch not in _MARKS or ch == "." else None
         if ch == ".":
             samples = None
@@ -139,7 +139,8 @@ class RealHand:
             return self.made[ch]
         if self.messiness <= 0:
             return samples[0]
-        pool = min(len(samples), max(2, int(round(8 * self.messiness))))
+        # 단정한 글씨도 줄과 크기만 고를 뿐 글자 모양은 쓸 때마다 다르다. 표본을 너무 줄이면 도장처럼 보인다.
+        pool = min(len(samples), max(6, int(round(8 * self.messiness))))
         used = self.recent.setdefault(ch, [])
         free = [i for i in range(pool) if i not in used] or list(range(pool))
         i = int(self.rng.choice(free))

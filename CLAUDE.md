@@ -23,6 +23,7 @@ handwrite batch examples/recipients.csv --page a6 --compose-only -o out
 | 파일 | 책임 |
 | --- | --- |
 | `sonhangul/realhand.py`, `penbank.py` | 기본 글씨체 `real` — 실제 사람 획(데이터셋)으로 쓰기 |
+| `sonhangul/versions.py` | 같은 글을 8가지 스타일로 쓰기(`render --versions`) |
 | `sonhangul/fonts.py` | 폰트 글씨체 다운로드·관리 (`fonts/_downloads/`) |
 | `sonhangul/jamo.py`, `habits.py` | 자모 분해, 버릇(`--habit`: 자음 크기·모음 길이·기울기 등) |
 | `sonhangul/noise.py`, `ink.py`, `paper.py` | 흐트러짐·줄 흔들림, 펜 질감, 종이 |

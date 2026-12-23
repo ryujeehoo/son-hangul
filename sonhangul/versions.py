@@ -15,7 +15,7 @@ from .render import HandStyle
 # (파일 이름, 설명, 흐트러짐, 줄 흔들림, 버릇 값, 펜). None 은 사용자가 고른 값을 그대로 쓴다.
 VERSIONS: list[tuple[str, str, float | None, float | None, dict[str, float] | None, str | None]] = [
     ("basic", "기본", None, None, None, None),
-    ("neat", "단정하게", 0.3, 0.0, None, None),
+    ("relaxed", "조금 풀어서", 1.4, 1.2, None, None),
     ("casual", "편하게 흘려서", 2.8, 2.2, None, None),
     ("big-cho", "자음을 크게", None, None, {"cho": 1.35, "vowel": 0.92}, None),
     ("small-vowel", "모음을 짧게", None, None, {"vowel_v": 0.62, "vowel_h": 0.70}, None),

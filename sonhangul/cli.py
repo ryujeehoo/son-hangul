@@ -30,9 +30,10 @@ def _add_style_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--size", type=float, help="글씨 크기(px). 용지를 고르면 대신 --size-mm 을 쓰는 편이 쉽다")
     g.add_argument("--size-mm", type=float, help="글씨 크기(mm). 용지(--page)와 같이 쓴다 (기본 6.5mm, A4 는 5.5mm)")
     g.add_argument("--line-height", type=float, default=1.6, help="줄 간격(글씨 크기의 배수, 기본 1.6)")
-    g.add_argument("--messiness", type=float, default=1.0,
-                   help="쓸 때마다 달라지는 정도. 0 = 폰트 그대로, 1 = 또박또박(기본), 2 = 흘려 씀, 3 = 급하게 쓴 쪽지")
-    g.add_argument("--wobble", type=float, default=1.0, help="줄이 기울고 휘는 정도. 0 = 자 대고 쓴 듯 곧게, 1 = 기본, 3 = 삐뚤빼뚤")
+    g.add_argument("--messiness", type=float,
+                   help="쓸 때마다 달라지는 정도. 0 = 늘 같은 모양, 1 = 또박또박, 2 = 흘려 씀, 3 = 급하게 쓴 쪽지 "
+                        "(기본: real 0.3, 폰트 1)")
+    g.add_argument("--wobble", type=float, help="줄이 기울고 휘는 정도. 0 = 곧게, 3 = 삐뚤빼뚤 (기본: real 0, 폰트 1)")
     g.add_argument("--seed", type=int, help="같은 숫자면 같은 결과가 나온다")
 
     g = p.add_argument_group("필체 버릇 (글 전체에 일관되게 나타나는 습관)")
@@ -88,7 +89,8 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
     )
     style = HandStyle(
         font=args.font, size=float(size), line_height=args.line_height,
-        messiness=max(0.0, args.messiness), wobble=max(0.0, args.wobble), habits=habits, seed=args.seed,
+        messiness=None if args.messiness is None else max(0.0, args.messiness),
+        wobble=None if args.wobble is None else max(0.0, args.wobble), habits=habits, seed=args.seed,
     )
     options = PageOptions(
         width=width, height=height, margin=margin, paper=paper,

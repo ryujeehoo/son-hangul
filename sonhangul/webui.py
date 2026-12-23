@@ -14,13 +14,13 @@ from .habits import PRESETS, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
 from .paper import DEFAULT_PAPER, PAPERS
-from .render import HandStyle
+from .render import HandStyle, default_looseness
 
 FREE_SIZE = "자유(글 길이에 맞춤)"
 
 
 def make_page(text, to, sender, font, pen, paper, page_name, size_mm, messiness, seed,
-              habit=None, wobble=1.0, dpi=200):
+              habit=None, wobble=None, dpi=200):
     """화면에서 고른 값으로 한 장을 그린다. UI 없이도 부를 수 있게 따로 둔다."""
     text = (text or "").strip()
     if not text:
@@ -33,7 +33,8 @@ def make_page(text, to, sender, font, pen, paper, page_name, size_mm, messiness,
         width, height, valign = mm_to_px(150, dpi), None, "top"
     habits = get_habits(",".join(habit) if habit else "none", int(seed))
     style = HandStyle(
-        font=font, size=size, messiness=float(messiness), wobble=float(wobble), habits=habits, seed=int(seed)
+        font=font, size=size, messiness=None if messiness is None else float(messiness),
+        wobble=None if wobble is None else float(wobble), habits=habits, seed=int(seed)
     )
     options = PageOptions(width=width, height=height, paper=paper, valign=valign, dpi=dpi)
     content = letter(text, to=(to or "").strip() or None, sender=(sender or "").strip() or None)
@@ -105,8 +106,9 @@ def build():
                     [("어떤 한 사람(시드로 정함)", "random"), *[(name, key) for key, (name, _) in PRESETS.items() if key != "none"]],
                     value=[], multiselect=True, label="필체 버릇(여러 개 겹칠 수 있음)",
                 )
-                messiness = gr.Slider(0, 3, value=1.0, step=0.1, label="흐트러짐(0 = 폰트 그대로, 1 = 또박또박, 3 = 급하게)")
-                wobble = gr.Slider(0, 3, value=1.0, step=0.1, label="줄 흔들림(0 = 곧게)")
+                messiness = gr.Slider(0, 3, value=default_looseness(DEFAULT_FONT)[0], step=0.1,
+                                      label="흐트러짐(0 = 늘 같은 모양, 1 = 또박또박, 3 = 급하게)")
+                wobble = gr.Slider(0, 3, value=default_looseness(DEFAULT_FONT)[1], step=0.1, label="줄 흔들림(0 = 곧게)")
                 seed = gr.Number(value=1, precision=0, label="시드(바꾸면 다시 쓴 것처럼 달라짐)")
                 render_btn = gr.Button("손글씨로 쓰기", variant="primary")
             with gr.Column(scale=2):
@@ -116,6 +118,7 @@ def build():
 
         inputs = [text, to, sender, font, pen, paper, page_name, size_mm, messiness, seed, habit, wobble]
         render_btn.click(on_render, inputs, [image, files, note])
+        font.change(default_looseness, font, [messiness, wobble])  # 글씨체마다 알맞은 기본값이 다르다
         suggest_btn.click(on_suggest, [name, relation, traits, request, tone, length, sender], [picks, text])
         picks.change(lambda v: v or gr.skip(), picks, text)
     return demo

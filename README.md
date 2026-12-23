@@ -26,6 +26,7 @@ handwrite render "올해도 고마웠어요." -o real.png                    # �
 handwrite render "올해도 고마웠어요." --font nanum-pen -o font.png   # 폰트 글씨체
 ```
 
+- 기본은 **단정한 글씨**입니다(줄은 곧게, 크기는 고르게, 글자 모양만 조금씩 다르게). 더 자연스럽게 풀어 쓰려면 `--messiness 1.4 --wobble 1.2`, 급하게 쓴 느낌은 둘 다 2.5 쯤으로 올립니다.
 - 처음 한 번 자료(35MB)를 내려받아 글자별로 나눕니다. 1~3분 걸리고, 그다음부터는 바로 됩니다.
 - 표본에 없는 글자는 그 사람이 쓴 자모를 모아 만듭니다. "뷁"처럼 거의 안 쓰는 글자는 엉성합니다. 숫자와 기호는 자료에 없어 따로 만든 획을 쓰고, 영문은 폰트로 대신합니다.
 - **출처 표시가 필요합니다**(CC BY-SA 4.0): *Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0*. 제공자는 제품에 써도 된다고 밝혔지만, 인쇄한 카드에도 출처 표시나 같은 조건이 필요한지는 분명하지 않습니다. 회사에서 대량으로 쓰기 전에 확인하세요. 조건이 부담되면 `--font nanum-pen` 처럼 폰트 글씨체를 쓰면 됩니다.
@@ -37,7 +38,7 @@ handwrite render "올해도 고마웠어요." --font nanum-pen -o font.png   # �
 handwrite render "올해도 고마웠어요." --to "하늘 님께" --from "서연 드림" --page a6 --landscape --paper plain --versions -o card.png
 ```
 
-같은 글을 8가지(기본, 단정하게, 편하게 흘려서, 자음을 크게, 모음을 짧게, 눕혀서, 길쭉하게, 만년필)로 씁니다. 하나씩 따로 저장하고, 한 장에 모은 `card_all.png` 도 만듭니다.
+같은 글을 8가지(기본, 조금 풀어서, 편하게 흘려서, 자음을 크게, 모음을 짧게, 눕혀서, 길쭉하게, 만년필)로 씁니다. 하나씩 따로 저장하고, 한 장에 모은 `card_all.png` 도 만듭니다.
 
 ![여러 버전](docs/samples/versions.jpg)
 
@@ -67,11 +68,11 @@ handwrite render "올해도 고마웠어요." --to "하늘 님께" --from "서�
 
 쉼표로 겹칠 수 있고(`--habit big-cho,small-vowel`), 숫자로 직접 줄 수도 있습니다(`--cho 1.3 --vowel 0.8 --ieung 0.6 --jong 0.9 --glyph-width 0.9 --slant 0.15`).
 
-**2. 흐트러짐 (`--messiness`)**: 쓸 때마다 달라지는 정도입니다. 0 은 폰트 그대로라 같은 글자가 전부 똑같고, 1(기본)은 또박또박 쓴 글씨, 3 은 급하게 쓴 쪽지입니다.
+**2. 흐트러짐 (`--messiness`)**: 쓸 때마다 달라지는 정도입니다. 0 은 폰트 그대로라 같은 글자가 전부 똑같고, 1(폰트 글씨체의 기본값)은 또박또박 쓴 글씨, 3 은 급하게 쓴 쪽지입니다.
 
 ![흐트러짐](docs/samples/messiness.png)
 
-**3. 줄 흔들림 (`--wobble`)**: 줄이 기울고 휘는 정도입니다. 0 은 자를 대고 쓴 듯 곧고, 기본값 1 도 거의 곧습니다.
+**3. 줄 흔들림 (`--wobble`)**: 줄이 기울고 휘는 정도입니다. 0 은 자를 대고 쓴 듯 곧고, 폰트 글씨체의 기본값 1 도 거의 곧습니다.
 
 ![줄 흔들림](docs/samples/wobble.png)
 
