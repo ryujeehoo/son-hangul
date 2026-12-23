@@ -23,6 +23,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from PIL import Image, ImageDraw
 
 from .config import data_root
 from .errors import SonError
@@ -34,7 +35,7 @@ DATA_URL = (
 ATTRIBUTION = (
     "Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0"
 )
-BANK_VERSION = 1
+BANK_VERSION = 2
 KEEP = 24  # 글자마다 남기는 표본 수
 
 CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
@@ -432,6 +433,185 @@ def _complete(ch: str, parts: list[np.ndarray]) -> bool:
     return True
 
 
+# 받침 ㅁ 이 또렷하다고 보는 기준. 실제 ㄹ 받침 7,700여 개는 모두 0.05 아래였고, 0.16 부터는 네모로 보인다.
+BOX_CLEAR = 0.16
+
+
+def jong_start(ch: str, strokes: list[np.ndarray], counts) -> int | None:
+    """받침이 시작되는 획 번호. 초성과 중성을 이어 써서 셋으로는 못 나누는 글자('님')에서도 찾는다."""
+    want = counts[2][_index(ch)[2]]
+    n = len(strokes)
+    best, found = 6.0, None
+    for j in range(1, n):
+        above = np.concatenate(strokes[:j])[:, 1].max()
+        cost = ((n - j - want) / 0.7) ** 2 + (max(0.0, above - np.concatenate(strokes[j:])[:, 1].min()) / 0.15) ** 2
+        if cost < best:
+            best, found = cost, j
+    return found
+
+
+def box_score(parts: list[np.ndarray], n: int = 48, pen: float = 8) -> float:
+    """획이 네모(ㅁ)처럼 안쪽을 둘러쌌는지. 둘러싸인 넓이 / 전체 넓이. 획 사이의 작은 틈은 봐준다."""
+    p = np.concatenate(parts)[:, :2]
+    lo = p.min(axis=0)
+    k = (n - 1) / np.maximum(p.max(axis=0) - lo, 1e-6)
+    img = Image.new("L", (n + 24, n + 24), 0)
+    draw = ImageDraw.Draw(img)
+    for s in parts:
+        q = [tuple(v) for v in (s[:, :2] - lo) * k + 12]
+        draw.line(q, fill=255, width=int(pen), joint="curve")
+        for x, y in (q[0], q[-1]):
+            draw.ellipse([x - pen / 2, y - pen / 2, x + pen / 2, y + pen / 2], fill=255)
+    empty = np.asarray(img) == 0
+    # 바깥에서부터 상하좌우로 번져 나가며 닿는 빈칸을 지운다. 끝까지 남은 빈칸이 둘러싸인 곳이다.
+    outside = np.zeros_like(empty)
+    outside[[0, -1], :] = outside[:, [0, -1]] = True
+    count = -1
+    while count != (count := int(outside.sum())):
+        for _ in range(4):
+            grown = outside.copy()
+            grown[1:] |= outside[:-1]
+            grown[:-1] |= outside[1:]
+            grown[:, 1:] |= outside[:, :-1]
+            grown[:, :-1] |= outside[:, 1:]
+            outside = grown & empty
+    return float((empty & ~outside).sum()) / n**2
+
+
+def is_clear_box(parts: list[np.ndarray]) -> bool:
+    """받침이 누가 봐도 ㅁ 인지: 안쪽이 막혀 있고 왼쪽 벽과 오른쪽 벽이 서 있어야 한다."""
+    if box_score(parts) < BOX_CLEAR:
+        return False
+    p = np.concatenate([densify(s, 0.02) for s in parts])
+    lo = p.min(axis=0)
+    u = (p - lo) / np.maximum(np.ptp(p, axis=0), 1e-6)
+    band = np.minimum((u[:, 1] * 10).astype(int), 9)
+    # 왼쪽 벽이 짧으면 ㄹ 이나 ㄱ+ㅡ 로 읽힌다. 아랫획이 오른쪽으로 길게 빠지는 버릇이 있어 오른쪽은 넉넉히 본다.
+    left = len(set(band[u[:, 0] < 0.33]))
+    right = len(set(band[u[:, 0] > 0.50]))
+    return left >= 7 and right >= 7
+
+
+def white_inside(parts: list[np.ndarray], nib: float = 0.075) -> float:
+    """펜 굵기로 썼을 때 ㅁ 안쪽에 남는 흰 공간의 두께(글자 높이의 배수). 좁으면 뭉개져 ㄹ 처럼 보인다."""
+    lo, hi = _bounds(parts)
+    w, h = hi - lo
+    # 아랫획이 길게 빠진 만큼은 빼고, 실제로 둘러싸인 넓이에서 안쪽 폭을 되짚는다.
+    inner_w = box_score(parts) * w * h / max(h - nib, 1e-6)
+    return float(min(inner_w, h - nib))
+
+
+def _bounds(parts):
+    p = np.concatenate(parts)[:, :2]
+    return p.min(axis=0), p.max(axis=0)
+
+
+def _clarity(parts: list[np.ndarray]) -> tuple[bool, float]:
+    """(틈까지 거의 없이 닫혔는지, 안쪽 흰 공간). 클수록 또렷한 ㅁ."""
+    return box_score(parts, pen=5) >= 0.12, white_inside(parts)
+
+
+def fix_mieum(samples: dict[str, list[dict]], counts, templates: dict | None = None, least: int = 4) -> None:
+    """ㅁ 이 다른 자모로 읽히는 표본을 빼고, 모자란 글자는 같은 사람의 또렷한 ㅁ 으로 바꿔 끼운다.
+
+    왼쪽 벽이 짧거나 틈이 벌어진 ㅁ 은 받침에서 ㄹ 로('팀' → '털'), 첫소리에서 ㄱ 으로('묵' → '국') 읽힌다.
+    """
+    for role in ("cho", "jong"):
+        _fix_role(samples, counts, role, templates or {}, least)
+
+
+def _still_reads(ch: str, strokes: list[np.ndarray], templates: dict) -> bool:
+    """자모를 바꿔 끼운 뒤에도 원래 글자로 보이는지. 획을 잘못 묶어 모음이 사라지는 일을 막는다."""
+    t = templates.get(ch)
+    if t is not None and float(descriptor([densify(s) for s in strokes]) @ t) < 0.78:
+        return False
+    return _complete(ch, strokes)
+
+
+def _fix_role(samples, counts, role: str, templates: dict, least: int) -> None:
+    def span(ch: str, s: dict) -> tuple[int, int] | None:
+        """이 자모가 몇 번째 획부터 몇 번째 획까지인지."""
+        n = len(s["strokes"])
+        if role == "cho":
+            return (0, s["split"][0]) if s["split"] else None
+        j = s["split"][1] if s["split"] else jong_start(ch, s["strokes"], counts)
+        return (j, n) if j is not None and j < n else None
+
+    clear: dict[str, list] = {}
+    blurred: dict[str, list] = {}
+    unknown: dict[str, list] = {}
+    donors: dict[tuple, list[tuple]] = {}
+
+    def kind(ch: str) -> tuple:
+        parts = decompose(ch)
+        return layout_of(parts[1]), bool(parts[2])
+
+    for ch, items in samples.items():
+        parts = decompose(ch)
+        if not parts or parts[0 if role == "cho" else 2] != "ㅁ":
+            continue
+        clear[ch], blurred[ch], unknown[ch] = [], [], []
+        for s in items:
+            at = span(ch, s)
+            if at is None:
+                unknown[ch].append(s)
+                continue
+            if role == "jong":
+                s["jong"] = at[0]
+            box = s["strokes"][at[0] : at[1]]
+            if is_clear_box(box):
+                rank = _clarity(box)
+                clear[ch].append((rank, s))
+                donors.setdefault(kind(ch), []).append((rank, box))
+            else:
+                blurred[ch].append((s, at))
+    for pool in donors.values():
+        pool.sort(key=lambda t: t[0], reverse=True)
+
+    for ch in clear:
+        ranked = [t for t in sorted(clear[ch], key=lambda t: t[0], reverse=True)]
+        tight = [s for (closed, _), s in ranked if closed]
+        good = (tight if len(tight) >= least else [s for _, s in ranked])[: KEEP * 3 if role == "cho" else KEEP]
+        pool = [box for _, box in donors.get(kind(ch), [])[:60]]
+        for i, (s, (lo_i, hi_i)) in enumerate(blurred[ch]):
+            if len(good) >= least or not pool:
+                break
+            before, old, after = s["strokes"][:lo_i], s["strokes"][lo_i:hi_i], s["strokes"][hi_i:]
+            lo, hi = _bounds(old)
+            if role == "cho":
+                # 첫소리와 모음을 한 획으로 이어 쓴 글자('몸')는 떼어 낼 수 없다. 바꾸면 ㅁ 이 두 겹이 된다.
+                vlo = _bounds(s["strokes"][hi_i : s["split"][1]])[0]
+                axis = 0 if kind(ch)[0] == "v" else 1
+                if (hi - lo).min() < 0.15 or vlo[axis] < hi[axis] - 0.35 * (hi - lo)[axis]:
+                    continue
+            shape = (hi - lo) / max(float((hi - lo).max()), 1e-6)
+
+            def mismatch(box):  # 가로세로 비율이 가장 비슷한 ㅁ 을 쓴다
+                size = np.ptp(np.concatenate(box)[:, :2], axis=0)
+                return float(np.abs(size / size.max() - shape).sum())
+
+            new = sorted(pool, key=mismatch)[i % min(6, len(pool))]
+            nlo, nhi = _bounds(new)
+            k = np.clip((hi - lo) / np.maximum(nhi - nlo, 0.08), 0.8, 1.25)
+            new = [np.c_[(q[:, :2] - (nlo + nhi) / 2) * k + (lo + hi) / 2, q[:, 2]].astype(np.float32) for q in new]
+            if not _still_reads(ch, before + new + after, templates):
+                continue
+            shift = len(new) - len(old)
+            split = s["split"]
+            if role == "cho":
+                split = (split[0] + shift, split[1] + shift)
+            fixed = {"strokes": before + new + after, "sim": s["sim"], "split": split}
+            if role == "jong":
+                fixed["jong"] = lo_i
+            good.append(fixed)
+        if role == "cho" and len(good) < least:
+            good += unknown[ch][: least - len(good)]  # 자모를 나눌 수 없어 확인하지 못한 표본
+        if good:
+            samples[ch] = good if role == "cho" and decompose(ch)[2] == "ㅁ" else good[:KEEP]
+        else:
+            del samples[ch]  # 실제 자모를 모아 만드는 쪽(realhand.compose_glyph)에 맡긴다
+
+
 def make_bank(built: dict) -> dict:
     """나눈 결과에서 글자마다 평균 모양에 가까운 표본만 골라 담는다."""
     cands: dict[str, list] = {}
@@ -453,8 +633,10 @@ def make_bank(built: dict) -> dict:
         mode = float(np.median(ns)) if len(ns) >= 6 else want
         fewest = 0.0 if len(ns) >= 6 else want - 0.6  # 드문 글자는 획이 빠진 표본을 받지 않는다
         picked = []
+        parts_of = decompose(ch)
+        room = KEEP * 3 if parts_of and "ㅁ" in (parts_of[0], parts_of[2]) else KEEP  # ㅁ 은 넉넉히 모아 또렷한 것만 남긴다
         for sim, li, a, b, (unit, fit) in items:
-            if len(picked) >= KEEP:
+            if len(picked) >= room:
                 break
             if hangul and (sim < 0.80 or abs((b - a) - mode) > max(1.0, 0.3 * mode) or b - a < fewest):
                 continue
@@ -472,6 +654,7 @@ def make_bank(built: dict) -> dict:
             picked.append({"strokes": out, "sim": sim, "split": split_jamo(ch, out, counts) if hangul else None})
         if picked:
             bank[ch] = picked
+    fix_mieum(bank, counts, built["templates"])
     return {"version": BANK_VERSION, "attribution": ATTRIBUTION, "glyphs": bank}
 
 
@@ -488,9 +671,18 @@ def split_jamo(ch: str, strokes: list[np.ndarray], counts) -> tuple[int, int] | 
     def overlap(a, b, c, e, axis):  # 앞 덩어리의 끝이 뒤 덩어리의 시작을 넘은 정도
         return max(0.0, float(hi[a:b, axis].max() - lo[c:e, axis].min()))
 
+    whole = np.maximum(hi.max(axis=0) - lo.min(axis=0), 1e-6)
+
+    def has_vowel_stroke(i: int, j: int) -> bool:
+        """중성으로 묶은 획에 모음의 긴 줄기(ㅏ 의 세로획, ㅗ 의 가로획)가 들어 있는지."""
+        size = (hi[i:j].max(axis=0) - lo[i:j].min(axis=0)) / whole
+        return bool(size[1] > (0.36 if parts[2] else 0.6) if lay == "v" else size[0] > 0.5 if lay == "h" else True)
+
     best, found = 1e9, None
     for i in range(1, n):
         for j in range(i + 1, n) if parts[2] else (n,):
+            if not has_vowel_stroke(i, j):
+                continue
             cost = ((i - want[0]) / 0.7) ** 2 + ((j - i - want[1]) / 0.7) ** 2
             if parts[2]:
                 cost += ((n - j - want[2]) / 0.7) ** 2 + (overlap(0, j, j, n, 1) / 0.15) ** 2
@@ -521,5 +713,8 @@ def load_bank() -> dict:
     with open(tmp, "wb") as fh:
         pickle.dump(bank, fh, protocol=4)
     tmp.replace(path)
+    for old in path.parent.glob("bank_v*.pkl"):  # 예전 판의 은행은 다시 쓰이지 않는다
+        if old != path:
+            old.unlink(missing_ok=True)
     _BANK = bank
     return bank

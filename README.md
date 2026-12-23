@@ -31,6 +31,16 @@ handwrite render "올해도 고마웠어요." --font nanum-pen -o font.png   # �
 - **출처 표시가 필요합니다**(CC BY-SA 4.0): *Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0*. 제공자는 제품에 써도 된다고 밝혔지만, 인쇄한 카드에도 출처 표시나 같은 조건이 필요한지는 분명하지 않습니다. 회사에서 대량으로 쓰기 전에 확인하세요. 조건이 부담되면 `--font nanum-pen` 처럼 폰트 글씨체를 쓰면 됩니다.
 - 실존하는 한 분의 글씨입니다. 그분이 직접 쓴 것처럼 속이는 데 쓰지 마세요.
 
+### 여러 버전으로 뽑아 고르기
+
+```bash
+handwrite render "올해도 고마웠어요." --to "하늘 님께" --from "서연 드림" --page a6 --landscape --paper plain --versions -o card.png
+```
+
+같은 글을 8가지(기본, 단정하게, 편하게 흘려서, 자음을 크게, 모음을 짧게, 눕혀서, 길쭉하게, 만년필)로 씁니다. 하나씩 따로 저장하고, 한 장에 모은 `card_all.png` 도 만듭니다.
+
+![여러 버전](docs/samples/versions.jpg)
+
 실제 글씨와 무엇이 달랐는지는 [분석](docs/handwriting-analysis.md)에 있습니다.
 
 ## 폰트를 사람 글씨처럼 보이게 하는 세 가지
@@ -242,6 +252,7 @@ sonhangul/
   habits.py   필체 버릇(자모 크기, 폭, 기울임)
   penbank.py  실제 획 자료를 글자별로 나눠 모으기
   realhand.py 실제 획으로 쓰기
+  versions.py 같은 글을 여러 버전으로 쓰기
   render.py   글자 배치(흐트러짐, 줄 흔들림)와 래스터화
   ink.py      펜 프리셋, 필압·농도·결
   paper.py    종이 질감, 잉크 합성

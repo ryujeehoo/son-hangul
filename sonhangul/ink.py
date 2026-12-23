@@ -127,7 +127,7 @@ def apply_tone(
         # 획 안쪽은 조금 옅고 가장자리는 진하다(물기 많은 잉크가 마르며 가장자리로 몰림).
         inner = _blur(out, max(0.6, 0.012 * size))
         edge = np.clip(1.0 - inner, 0, 1)
-        out = out * (1.0 - pen.pool * 0.45 * (1.0 - edge) ** 2)
+        out = out * (1.0 - pen.pool * (0.15 if thin else 0.45) * (1.0 - edge) ** 2)
 
     density = 1.0 - pen.tone_var * fractal_noise(rng, w, h, size * 1.8, octaves=3)
     if pen.tone_var > 0:

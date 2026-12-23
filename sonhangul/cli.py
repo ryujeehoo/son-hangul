@@ -136,10 +136,25 @@ def cmd_render(args) -> int:
         content = letter(text, to=args.to, sender=args.sender, date=args.date)
     else:
         content = [Paragraph(text, align=args.align)]
+    if args.versions:
+        return _render_versions(content, style, pen, options, out)
     page = render_page(content, style, pen, options)
     _report(page)
     for path in _save(page, out, textures=args.textures):
         print(path)
+    return 0
+
+
+def _render_versions(content, style, pen, options, out: Path) -> int:
+    from .versions import contact_sheet, render_versions
+
+    items = render_versions(content, style, pen, options)
+    for i, (key, name, page) in enumerate(items, start=1):
+        _save(page, out.with_name(f"{out.stem}_{i}_{key}{out.suffix}"), textures=False)
+        log(f"  {i}. {name}")
+    sheet = out.with_name(f"{out.stem}_all.png")
+    contact_sheet(items).save(sheet)
+    print(sheet)
     return 0
 
 
@@ -289,6 +304,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--from", dest="sender", help="보내는 사람 줄(오른쪽 정렬). 예: '박서연 드림'")
     p.add_argument("--date", help="날짜 줄(오른쪽 정렬)")
     p.add_argument("--transparent", action="store_true", help="배경 없는 투명 PNG (게임 텍스처용)")
+    p.add_argument("--versions", action="store_true",
+                   help="같은 글을 여러 버전(단정하게, 흘려서, 자음 크게 ...)으로 쓰고 한 장에 모아 보여 준다")
     p.add_argument("--textures", action="store_true", help="잉크만/노멀맵/러프니스맵도 함께 저장")
     _add_style_args(p)
     p.set_defaults(func=cmd_render)
