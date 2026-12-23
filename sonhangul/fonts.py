@@ -37,7 +37,7 @@ FONTS: dict[str, FontInfo] = {
     for f in [
         FontInfo("nanum-pen", "나눔손글씨 펜 (Nanum Pen Script)", "NanumPenScript-Regular.ttf",
                  "nanumpenscript/NanumPenScript-Regular.ttf", "SIL OFL 1.1",
-                 "가늘고 빠르게 흘려 쓴 펜 글씨. 기본값."),
+                 "가늘고 빠르게 흘려 쓴 펜 글씨."),
         FontInfo("nanum-brush", "나눔손글씨 붓 (Nanum Brush Script)", "NanumBrushScript-Regular.ttf",
                  "nanumbrushscript/NanumBrushScript-Regular.ttf", "SIL OFL 1.1",
                  "붓펜 느낌. 굵고 획 끝이 날림."),
@@ -59,9 +59,9 @@ FONTS: dict[str, FontInfo] = {
     ]
 }
 
-DEFAULT_FONT = "nanum-pen"
 # 폰트가 아니라 실제 사람이 쓴 획으로 쓰는 글씨(penbank.py, realhand.py).
 REAL_FONT = "real"
+DEFAULT_FONT = REAL_FONT
 REAL_NAME = "실제 손글씨 (Jo YW 님이 스마트펜으로 쓴 획)"
 # 글자가 없을 때 차례로 찾아볼 폰트. 완성형 11,172자를 거의 다 가진 폰트 위주.
 FALLBACK_ORDER = ["nanum-pen", "hi-melody", "gamja", "poor-story", "single-day"]

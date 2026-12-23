@@ -22,7 +22,7 @@ def test_page_pixels():
 
 @pytest.mark.parametrize("paper", sorted(PAPERS))
 def test_every_paper_renders(font, paper):
-    page = render_page(BODY, HandStyle(size=36, seed=1), get_pen("gel"), PageOptions(width=500, paper=paper))
+    page = render_page(BODY, HandStyle(font="nanum-pen", size=36, seed=1), get_pen("gel"), PageOptions(width=500, paper=paper))
     assert page.image.width == 500
     if paper == "transparent":
         assert page.image.mode == "RGBA"
@@ -34,14 +34,14 @@ def test_every_paper_renders(font, paper):
 
 
 def test_blank_paper_is_pure_white_where_no_ink(font):
-    page = render_page(BODY, HandStyle(size=36, seed=1), get_pen("gel"), PageOptions(width=500, paper="blank"))
+    page = render_page(BODY, HandStyle(font="nanum-pen", size=36, seed=1), get_pen("gel"), PageOptions(width=500, paper="blank"))
     assert page.image.getpixel((2, 2)) == (255, 255, 255)
 
 
 def test_fixed_card_shrinks_text_to_fit(font):
     long_body = BODY * 12
     opts = PageOptions(width=500, height=400, paper="blank")
-    page = render_page(long_body, HandStyle(size=40, seed=1), get_pen("gel"), opts)
+    page = render_page(long_body, HandStyle(font="nanum-pen", size=40, seed=1), get_pen("gel"), opts)
     assert page.shrunk and page.size < 40
     assert page.image.size == (500, 400)
     ys = np.concatenate([c[:, 1] for g in page.layout.glyphs for c in g.contours])
@@ -50,14 +50,14 @@ def test_fixed_card_shrinks_text_to_fit(font):
 
 def test_no_fit_keeps_size(font):
     opts = PageOptions(width=500, height=300, paper="blank", fit=False)
-    page = render_page(BODY * 12, HandStyle(size=40, seed=1), get_pen("gel"), opts)
+    page = render_page(BODY * 12, HandStyle(font="nanum-pen", size=40, seed=1), get_pen("gel"), opts)
     assert page.size == 40 and not page.shrunk
 
 
 def test_center_valign_moves_short_text_down(font):
     def top_of(valign):
         opts = PageOptions(width=600, height=800, paper="blank", valign=valign)
-        page = render_page("짧은 글", HandStyle(size=40, seed=1), get_pen("gel"), opts)
+        page = render_page("짧은 글", HandStyle(font="nanum-pen", size=40, seed=1), get_pen("gel"), opts)
         return np.nonzero(page.alpha.max(axis=1) > 0.1)[0][0]
 
     assert top_of("center") > top_of("top") + 150
@@ -65,7 +65,7 @@ def test_center_valign_moves_short_text_down(font):
 
 def test_lined_paper_text_sits_on_rules(font):
     opts = PageOptions(width=700, height=600, paper="lined")
-    page = render_page(BODY * 3, HandStyle(size=36, seed=1), get_pen("gel"), opts)
+    page = render_page(BODY * 3, HandStyle(font="nanum-pen", size=36, seed=1), get_pen("gel"), opts)
     assert len(page.layout.baselines) >= 2
     gaps = np.diff(page.layout.baselines)
     pitch = 36 * 1.6
@@ -82,7 +82,7 @@ def test_letter_structure():
 def test_pdf_has_physical_page_size(font, tmp_path):
     w, h = page_pixels("a6", 150)
     opts = PageOptions(width=w, height=h, paper="blank", dpi=150, valign="center")
-    pages = [render_page(BODY, HandStyle(size=30, seed=s), get_pen("gel"), opts) for s in (1, 2)]
+    pages = [render_page(BODY, HandStyle(font="nanum-pen", size=30, seed=s), get_pen("gel"), opts) for s in (1, 2)]
     path = save_pdf(pages, tmp_path / "cards.pdf")
     data = path.read_bytes()
     assert data.startswith(b"%PDF")
@@ -96,7 +96,7 @@ def test_pdf_has_physical_page_size(font, tmp_path):
 
 
 def test_texture_set(font, tmp_path):
-    page = render_page(BODY, HandStyle(size=36, seed=1), get_pen("pencil"), PageOptions(width=400, paper="aged"))
+    page = render_page(BODY, HandStyle(font="nanum-pen", size=36, seed=1), get_pen("pencil"), PageOptions(width=400, paper="aged"))
     paths = save_texture_set(page, tmp_path / "note.png")
     assert [p.name for p in paths] == ["note.png", "note_ink.png", "note_normal.png", "note_roughness.png"]
     ink = Image.open(paths[1])
@@ -109,7 +109,7 @@ def test_texture_set(font, tmp_path):
 
 def test_overflow_is_reported_when_text_cannot_fit(font):
     opts = PageOptions(width=500, height=300, paper="blank", fit=False)
-    page = render_page(BODY * 12, HandStyle(size=40, seed=1), get_pen("gel"), opts)
+    page = render_page(BODY * 12, HandStyle(font="nanum-pen", size=40, seed=1), get_pen("gel"), opts)
     assert page.layout.overflow
-    ok = render_page("짧아요", HandStyle(size=40, seed=1), get_pen("gel"), PageOptions(width=500, height=300, paper="blank"))
+    ok = render_page("짧아요", HandStyle(font="nanum-pen", size=40, seed=1), get_pen("gel"), PageOptions(width=500, height=300, paper="blank"))
     assert not ok.layout.overflow

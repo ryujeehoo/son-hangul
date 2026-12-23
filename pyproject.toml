@@ -13,11 +13,11 @@ dependencies = [
     "Pillow>=10.0",
     "fonttools>=4.40",
     "reportlab>=4.0",
+    "pyarrow>=14",
 ]
 
 [project.optional-dependencies]
 web = ["gradio>=4.0"]
-real = ["pyarrow>=14"]
 dev = ["pytest>=7"]
 
 [project.scripts]

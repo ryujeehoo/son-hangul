@@ -82,7 +82,8 @@ def download(target: Path) -> Path:
         if attempt < 3:
             time.sleep(15 * (attempt + 1))
     tmp.unlink(missing_ok=True)
-    raise SonError(f"손글씨 획 자료를 내려받지 못했습니다: {DATA_URL}\n({last})\n잠시 뒤 다시 하거나 직접 받아 {target} 에 두세요.")
+    raise SonError(f"손글씨 획 자료를 내려받지 못했습니다: {DATA_URL}\n({last})\n잠시 뒤 다시 하거나 직접 받아 {target} 에 두세요.\n"
+                   "폰트 글씨체로 쓰려면 --font nanum-pen 을 붙이세요.")
 
 
 def clean_strokes(raw: list[dict]) -> list[np.ndarray]:
@@ -315,7 +316,8 @@ def build(parquet: Path, *, workers: int | None = None, log=lambda m: print(m, f
     try:
         import pyarrow.parquet as pq
     except ImportError as exc:
-        raise SonError("실제 손글씨를 쓰려면 pyarrow 가 필요합니다: pip install 'son-hangul[real]'") from exc
+        raise SonError("실제 손글씨를 쓰려면 pyarrow 가 필요합니다: pip install pyarrow\n"
+            "폰트 글씨체로 쓰려면 --font nanum-pen 을 붙이세요.") from exc
     table = pq.read_table(parquet, columns=["text", "strokes"])
     lines = []
     for row in table.to_pylist():

@@ -50,11 +50,11 @@ def test_dotenv_does_not_override_existing(tmp_path, monkeypatch):
 
 def test_cli_render_png_and_pdf(font, tmp_path, capsys):
     png = tmp_path / "a.png"
-    assert cli.main(["render", "안녕하세요\\n반가워요", "--seed", "1", "--width", "500", "-o", str(png)]) == 0
+    assert cli.main(["render", "안녕하세요\\n반가워요", "--font", font, "--seed", "1", "--width", "500", "-o", str(png)]) == 0
     assert png.is_file() and str(png) in capsys.readouterr().out
     pdf = tmp_path / "a.pdf"
     assert cli.main(["render", "카드", "--page", "a6", "--dpi", "100", "--to", "민수 님께", "--from", "서연",
-                     "--seed", "1", "-o", str(pdf)]) == 0
+                     "--font", font, "--seed", "1", "-o", str(pdf)]) == 0
     assert pdf.read_bytes().startswith(b"%PDF")
 
 
@@ -69,7 +69,7 @@ def test_cli_batch_two_step_flow(font, tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     people = _write(tmp_path / "people.csv", "name,traits,sender\n김하늘,등산,서연\n이도윤,단골,서연\n")
     out = tmp_path / "out"
-    common = ["--page", "a6", "--dpi", "72", "--seed", "3"]
+    common = ["--font", font, "--page", "a6", "--dpi", "72", "--seed", "3"]
     assert cli.main(["batch", str(people), "--offline", "--compose-only", "-o", str(out), *common]) == 0
     messages = out / "messages.csv"
     assert messages.is_file() and not list(out.glob("*.pdf"))

@@ -96,7 +96,7 @@ def test_merged_glyph_still_gets_the_habit_smoothly(font):
 
 def test_habit_is_consistent_across_the_text(font):
     """버릇은 같은 글자에 매번 똑같이 나타난다(흐트러짐 0 일 때 완전히 같음)."""
-    style = HandStyle(size=60, seed=1, messiness=0, wobble=0, habits=get_habits("big-cho,small-vowel"))
+    style = HandStyle(font="nanum-pen", size=60, seed=1, messiness=0, wobble=0, habits=get_habits("big-cho,small-vowel"))
     layout = layout_text([Paragraph("가가가")], style, width=900)
     shapes = [np.concatenate(g.contours) for g in layout.glyphs]
     shapes = [s - s.mean(axis=0) for s in shapes]
@@ -140,16 +140,16 @@ def _vertical_spread(style, text="가" * 24):
 
 
 def test_lines_are_straight_by_default(font):
-    spreads, slopes = zip(*[_vertical_spread(HandStyle(size=60, seed=s)) for s in range(8)])
+    spreads, slopes = zip(*[_vertical_spread(HandStyle(font="nanum-pen", size=60, seed=s)) for s in range(8)])
     assert np.mean(spreads) < 0.03, "글자 밑이 글씨 크기의 3% 안에서 고르다"
     assert max(slopes) < 0.012, "줄 기울기는 0.7도 안쪽"
 
 
 def test_wobble_zero_is_ruler_straight_and_wobble_scales(font):
-    flat, slope = _vertical_spread(HandStyle(size=60, seed=1, messiness=0, wobble=0))
+    flat, slope = _vertical_spread(HandStyle(font="nanum-pen", size=60, seed=1, messiness=0, wobble=0))
     assert flat < 1e-6 and slope < 1e-9
-    calm = np.mean([_vertical_spread(HandStyle(size=60, seed=s, messiness=0, wobble=1))[0] for s in range(6)])
-    wild = np.mean([_vertical_spread(HandStyle(size=60, seed=s, messiness=0, wobble=4))[0] for s in range(6)])
+    calm = np.mean([_vertical_spread(HandStyle(font="nanum-pen", size=60, seed=s, messiness=0, wobble=1))[0] for s in range(6)])
+    wild = np.mean([_vertical_spread(HandStyle(font="nanum-pen", size=60, seed=s, messiness=0, wobble=4))[0] for s in range(6)])
     assert wild > calm * 2.5
 
 
@@ -157,7 +157,7 @@ def test_glyph_size_stays_even(font):
     """같은 글자를 30번 써도 높이 편차가 글씨 크기의 4% 를 넘지 않는다(이전 방식은 4.4%)."""
     spreads = []
     for seed in range(10):
-        layout = layout_text([Paragraph("가" * 30)], HandStyle(size=60, seed=seed, wobble=0), width=5000)
+        layout = layout_text([Paragraph("가" * 30)], HandStyle(font="nanum-pen", size=60, seed=seed, wobble=0), width=5000)
         heights = np.array([np.ptp(np.concatenate(g.contours)[:, 1]) for g in layout.glyphs])
         spreads.append(heights.std())
     assert 0.005 < np.mean(spreads) / 60 < 0.03, "조금은 다르되 들쭉날쭉하지는 않다"
@@ -165,7 +165,7 @@ def test_glyph_size_stays_even(font):
 
 def test_cli_habit_options(font, tmp_path, capsys):
     out = tmp_path / "h.png"
-    assert cli.main(["render", "안녕하세요", "--habit", "big-cho,small-vowel", "--ieung", "0.7", "--wobble", "0",
+    assert cli.main(["render", "안녕하세요", "--font", font, "--habit", "big-cho,small-vowel", "--ieung", "0.7", "--wobble", "0",
                      "--seed", "1", "--width", "500", "-o", str(out)]) == 0
     assert out.is_file()
     assert cli.main(["render", "안녕", "--habit", "pretty", "-o", str(out)]) == 1

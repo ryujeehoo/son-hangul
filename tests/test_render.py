@@ -8,7 +8,7 @@ from sonhangul.render import HandStyle, Paragraph, layout_text, render_text
 
 
 def _ink(text, **kw):
-    style = HandStyle(size=40, seed=kw.pop("seed", 1), **kw)
+    style = HandStyle(font="nanum-pen", size=40, seed=kw.pop("seed", 1), **kw)
     return render_text(text, style, get_pen("gel"), width=700)
 
 
@@ -24,7 +24,7 @@ def test_different_seed_different_image(font):
 
 def test_same_letter_is_drawn_differently_each_time(font):
     """같은 글자를 여러 번 쓰면 윤곽선이 매번 달라야 한다(폰트 티가 나지 않게)."""
-    layout = layout_text([Paragraph("가가가가")], HandStyle(size=60, seed=3), width=900)
+    layout = layout_text([Paragraph("가가가가")], HandStyle(font="nanum-pen", size=60, seed=3), width=900)
     shapes = []
     for g in layout.glyphs:
         pts = np.concatenate(g.contours)
@@ -36,7 +36,7 @@ def test_same_letter_is_drawn_differently_each_time(font):
 
 
 def test_messiness_zero_repeats_the_font_shape(font):
-    layout = layout_text([Paragraph("가가")], HandStyle(size=60, seed=3, messiness=0), width=900)
+    layout = layout_text([Paragraph("가가")], HandStyle(font="nanum-pen", size=60, seed=3, messiness=0), width=900)
     a, b = (np.concatenate(g.contours) for g in layout.glyphs)
     assert np.allclose(a - a.mean(axis=0), b - b.mean(axis=0), atol=1e-6)
 
@@ -58,7 +58,7 @@ def test_unknown_character_is_reported_not_crashed(font):
 
 def test_long_text_wraps_inside_width(font):
     layout = layout_text(
-        [Paragraph("가나다라 " * 30)], HandStyle(size=40, seed=1), width=600, margin=(30, 30, 30, 30)
+        [Paragraph("가나다라 " * 30)], HandStyle(font="nanum-pen", size=40, seed=1), width=600, margin=(30, 30, 30, 30)
     )
     assert len(layout.baselines) > 3
     xs = np.concatenate([c[:, 0] for g in layout.glyphs for c in g.contours])
@@ -66,13 +66,13 @@ def test_long_text_wraps_inside_width(font):
 
 
 def test_very_long_word_is_split(font):
-    layout = layout_text([Paragraph("가" * 80)], HandStyle(size=40, seed=1), width=500, margin=(20, 20, 20, 20))
+    layout = layout_text([Paragraph("가" * 80)], HandStyle(font="nanum-pen", size=40, seed=1), width=500, margin=(20, 20, 20, 20))
     assert len(layout.baselines) > 2
 
 
 def test_right_align_ends_near_right_margin(font):
     layout = layout_text(
-        [Paragraph("드림", align="right")], HandStyle(size=40, seed=1), width=800, margin=(40, 40, 40, 40)
+        [Paragraph("드림", align="right")], HandStyle(font="nanum-pen", size=40, seed=1), width=800, margin=(40, 40, 40, 40)
     )
     xs = np.concatenate([c[:, 0] for g in layout.glyphs for c in g.contours])
     assert 650 < xs.max() < 800
@@ -91,7 +91,7 @@ def test_fallback_font_fills_glyphs_missing_from_gaegu():
 
 def test_every_pen_produces_ink(font):
     for key in PENS:
-        ink = render_text("펜마다 달라요", HandStyle(size=40, seed=1), get_pen(key), width=600)
+        ink = render_text("펜마다 달라요", HandStyle(font="nanum-pen", size=40, seed=1), get_pen(key), width=600)
         assert 0.3 < ink.alpha.max() <= 1.0, key
         assert ink.alpha.min() >= 0.0
 

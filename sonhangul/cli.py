@@ -73,6 +73,10 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
     if args.margin_mm is not None:
         m = mm_to_px(args.margin_mm, dpi)
         margin = (m, m, m, m)
+    if args.font == REAL_FONT:
+        from .penbank import ATTRIBUTION
+
+        log(f"글씨 출처(나눠 줄 때 표시): {ATTRIBUTION}")
     if size <= 4:
         raise SonError("글씨가 너무 작습니다. --size 또는 --size-mm 을 키우세요.")
     paper = args.paper or ("blank" if for_pdf else DEFAULT_PAPER)

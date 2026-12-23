@@ -5,7 +5,7 @@
 
 ![실제 획으로 쓴 카드](docs/samples/real.jpg)
 
-위 카드는 `--font real` 로 쓴 것입니다. 글씨: Jo YW, [Korean Handwriting Strokes](https://huggingface.co/datasets/jbaudanza/korean-handwriting-strokes) (Jonathan Baudanza, CC BY-SA 4.0).
+기본 글씨체(`real`)로 쓴 카드입니다. 글씨: Jo YW, [Korean Handwriting Strokes](https://huggingface.co/datasets/jbaudanza/korean-handwriting-strokes) (Jonathan Baudanza, CC BY-SA 4.0).
 
 똑같은 문구를 인쇄해 돌린 카드는 정이 없어 보입니다. 이 도구는 두 가지를 바꿉니다.
 
@@ -17,18 +17,18 @@
 - **기업용 손편지**: 명단(CSV)을 넣으면 한 사람당 카드 한 장을 인쇄용 PDF로 만듭니다.
 - **게임 텍스처**: 편지, 쪽지, 낙서 같은 소품을 투명 PNG, 종이 질감 PNG, 노멀맵으로 뽑습니다.
 
-## 실제 손글씨로 쓰기 (`--font real`)
+## 실제 손글씨로 쓰기 (`real`, 기본값)
 
 폰트가 아니라 **사람이 스마트펜으로 실제로 쓴 획**으로 글을 씁니다. 같은 글자도 그 사람이 다르게 쓴 여러 표본에서 골라 쓰므로 가장 사람 글씨에 가깝습니다.
 
 ```bash
-pip install -e ".[real]"
-handwrite render "올해도 고마웠어요." --font real --pen gel -o real.png
+handwrite render "올해도 고마웠어요." -o real.png                    # 실제 손글씨
+handwrite render "올해도 고마웠어요." --font nanum-pen -o font.png   # 폰트 글씨체
 ```
 
 - 처음 한 번 자료(35MB)를 내려받아 글자별로 나눕니다. 1~3분 걸리고, 그다음부터는 바로 됩니다.
 - 표본에 없는 글자는 그 사람이 쓴 자모를 모아 만듭니다. "뷁"처럼 거의 안 쓰는 글자는 엉성합니다. 숫자와 기호는 자료에 없어 따로 만든 획을 쓰고, 영문은 폰트로 대신합니다.
-- **출처 표시가 필요합니다**(CC BY-SA 4.0): *Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0*. 제공자는 제품에 써도 된다고 밝혔지만, 인쇄한 카드에도 출처 표시나 같은 조건이 필요한지는 분명하지 않습니다. 회사에서 대량으로 쓰기 전에 확인하세요. 조건이 부담되면 폰트 글씨체를 쓰면 됩니다.
+- **출처 표시가 필요합니다**(CC BY-SA 4.0): *Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0*. 제공자는 제품에 써도 된다고 밝혔지만, 인쇄한 카드에도 출처 표시나 같은 조건이 필요한지는 분명하지 않습니다. 회사에서 대량으로 쓰기 전에 확인하세요. 조건이 부담되면 `--font nanum-pen` 처럼 폰트 글씨체를 쓰면 됩니다.
 - 실존하는 한 분의 글씨입니다. 그분이 직접 쓴 것처럼 속이는 데 쓰지 마세요.
 
 실제 글씨와 무엇이 달랐는지는 [분석](docs/handwriting-analysis.md)에 있습니다.
@@ -75,7 +75,7 @@ cd son-hangul
 pip install -e .            # 웹 화면까지 쓰려면: pip install -e ".[web]"
 ```
 
-손글씨 폰트는 처음 쓸 때 자동으로 내려받습니다(`fonts/_downloads/`). 미리 받으려면 `handwrite fonts --download`.
+기본 글씨체의 획 자료(35MB)는 처음 쓸 때 내려받아 1~3분 동안 준비합니다. 폰트 글씨체도 처음 쓸 때 자동으로 내려받습니다(`fonts/_downloads/`). 모두 미리 받으려면 `handwrite fonts --download`.
 
 ## 바로 써 보기
 
@@ -189,7 +189,7 @@ from sonhangul.export import save_pdf
 w, h = page_pixels("a6", 300)
 page = render_page(
     letter("한 해 동안 고마웠어요.", to="하늘 님께", sender="서연 드림"),
-    HandStyle(font="nanum-pen", size=77, seed=1),
+    HandStyle(size=77, seed=1),  # 폰트 글씨체는 font="nanum-pen"
     get_pen("gel"),
     PageOptions(width=w, height=h, paper="blank", valign="center"),
 )
@@ -212,7 +212,7 @@ save_pdf([page], "card.pdf")
 
 | 이름 | 폰트 | 느낌 |
 |---|---|---|
-| `nanum-pen` | Nanum Pen Script | 빠르게 흘려 쓴 펜 글씨 (기본) |
+| `nanum-pen` | Nanum Pen Script | 빠르게 흘려 쓴 펜 글씨 |
 | `nanum-brush` | Nanum Brush Script | 붓펜 |
 | `gaegu` | Gaegu | 동글동글한 메모 글씨 |
 | `hi-melody` | Hi Melody | 또박또박 쓴 글씨 |

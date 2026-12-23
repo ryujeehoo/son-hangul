@@ -53,7 +53,7 @@ def main() -> None:
     body = "올해 입사하시고 벌써 한 해가 다 갔네요. 주말마다 산에 다니신다는 얘기 듣고 저도 등산화를 샀어요. 내년에는 같이 한번 올라가요."
     paras = letter(body, to="하늘 님께", sender="영업2팀 박서연 드림", date="2026. 11. 16.")
     w, h = page_pixels("a6", 150, landscape=True)
-    card = render_page(paras, HandStyle(size=36, seed=21), get_pen("gel"),
+    card = render_page(paras, HandStyle(font="nanum-pen", size=36, seed=21), get_pen("gel"),
                        PageOptions(width=w, height=h, paper="plain", valign="center", dpi=150))
     save_jpg(card.image, "card.jpg")
 
@@ -64,14 +64,14 @@ def main() -> None:
 
     # 인쇄용 PDF (흰 바탕, 300dpi)
     w, h = page_pixels("a6", 300, landscape=True)
-    printable = render_page(paras, HandStyle(size=72, seed=21), get_pen("gel"),
+    printable = render_page(paras, HandStyle(font="nanum-pen", size=72, seed=21), get_pen("gel"),
                             PageOptions(width=w, height=h, paper="blank", valign="center"))
     print(save_pdf([printable], OUT / "card_print.pdf"))
 
     # 2. 흐트러짐: 0 은 폰트 그대로(모든 글자가 똑같음), 1 이 기본
     rows = []
     for m in (0.0, 1.0, 2.0, 3.0):
-        page = render_page(f"가가가가가 를를를를를 요요요요요  (흐트러짐 {m:g})", HandStyle(size=50, seed=4, messiness=m),
+        page = render_page(f"가가가가가 를를를를를 요요요요요  (흐트러짐 {m:g})", HandStyle(font="nanum-pen", size=50, seed=4, messiness=m),
                            get_pen("gel"), PageOptions(width=1100, paper="blank", margin=(26, 30, 14, 30)))
         rows.append(page.image)
     stack(rows).save(OUT / "messiness.png", optimize=True)
@@ -91,7 +91,7 @@ def main() -> None:
     rows = []
     for w in (0.0, 1.0, 3.0):
         page = render_page(f"줄을 맞춰 쓰는 사람도 있고 조금씩 올라가는 사람도 있어요. (줄 흔들림 {w:g})",
-                           HandStyle(size=42, seed=6, wobble=w), get_pen("gel"),
+                           HandStyle(font="nanum-pen", size=42, seed=6, wobble=w), get_pen("gel"),
                            PageOptions(width=1100, paper="blank", margin=(22, 30, 12, 30)))
         rows.append(page.image)
     stack(rows).save(OUT / "wobble.png", optimize=True)
@@ -109,7 +109,7 @@ def main() -> None:
     # 4. 펜
     rows = []
     for key, pen in PENS.items():
-        page = render_page(f"{pen.name}으로 쓴 글씨예요. 2026년 겨울 ({key})", HandStyle(size=42, seed=5),
+        page = render_page(f"{pen.name}으로 쓴 글씨예요. 2026년 겨울 ({key})", HandStyle(font="nanum-pen", size=42, seed=5),
                            pen, PageOptions(width=1000, paper="plain", margin=(22, 30, 14, 30)))
         rows.append(page.image)
     save_jpg(stack(rows), "pens.jpg")

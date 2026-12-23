@@ -154,10 +154,24 @@ def test_signature_closing():
     assert sign("  ", "드림") is None
 
 
-def test_cli_real_font(bank, tmp_path):
+def test_cli_uses_real_handwriting_by_default(bank, tmp_path, capsys):
     out = tmp_path / "r.png"
-    assert cli.main(["render", "가나 기", "--font", "real", "--seed", "1", "--width", "500", "-o", str(out)]) == 0
+    assert HandStyle().font == "real"
+    assert cli.main(["render", "가나 기", "--seed", "1", "--width", "500", "-o", str(out)]) == 0
     assert out.is_file()
+    assert "Jo YW" in capsys.readouterr().err, "출처 표시가 필요한 글씨체임을 알린다"
+
+
+def test_download_failure_points_to_font_styles(tmp_path, monkeypatch):
+    import urllib.error
+
+    def refuse(*args, **kw):
+        raise urllib.error.URLError("막힘")
+
+    monkeypatch.setattr(penbank.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(penbank.time, "sleep", lambda s: None)
+    with pytest.raises(penbank.SonError, match="--font nanum-pen"):
+        penbank.download(tmp_path / "x.parquet")
 
 
 def test_built_bank_has_readable_common_letters():
