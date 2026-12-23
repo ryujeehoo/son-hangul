@@ -28,7 +28,8 @@ DATA_URL = (
     "https://huggingface.co/datasets/jbaudanza/korean-handwriting-strokes/resolve/main/data/recordings.parquet"
 )
 ATTRIBUTION = (
-    "Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0"
+    "Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0; "
+    "digits from Pen-Based Recognition of Handwritten Digits by E. Alpaydin and F. Alimoglu (UCI, doi:10.24432/C5MG6K), CC BY 4.0"
 )
 BANK_VERSION = 5
 CHOICES = Path(__file__).parent / "data" / "readable.json"

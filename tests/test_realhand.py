@@ -7,7 +7,7 @@ from sonhangul import cli, penbank
 from sonhangul.batch import sign
 from sonhangul.ink import get_pen
 from sonhangul.page import PageOptions, letter, render_page
-from sonhangul.realhand import RealHand, compose_glyph, lean, smooth, soften, straighten
+from sonhangul.realhand import RealHand, compose_glyph, digit_samples, lean, smooth, soften, straighten
 from sonhangul.render import HandStyle, Paragraph, layout_text
 from sonhangul.strokesplit import _C0, _J0, _T0, _complete, _drop_period, align, split_jamo
 
@@ -282,3 +282,19 @@ def test_cli_versions(bank, font, tmp_path):
     assert cli.main(["render", "가나 기가", "--versions", "--seed", "1", "--width", "400", "-o", str(out)]) == 0
     assert (tmp_path / "v_all.png").is_file()
     assert len(list(tmp_path.glob("v_[0-9]*_*.png"))) == len(STYLES)
+
+
+def test_digits_are_real_and_vary(bank):
+    samples = digit_samples()
+    assert sorted(samples) == list("0123456789") and min(map(len, samples.values())) >= 8
+    for ch, group in samples.items():
+        for s in group:
+            pts = np.concatenate(s["strokes"])
+            assert np.isfinite(pts).all() and 0.6 < np.ptp(pts[:, 1]) < 0.7
+            assert len(s["strokes"]) == (2 if ch in "45" else 1), "가로줄 그은 7 이나 밑줄 그은 1 은 쓰지 않는다"
+    style = HandStyle(font="real", size=60, seed=4)
+    glyphs = layout_text([Paragraph("2222")], style, width=900).glyphs
+    shapes = [np.concatenate(g.strokes)[:, :2] for g in glyphs]
+    assert len({(len(s), round(float(np.ptp(s[:, 0])), 2)) for s in shapes}) == 4
+    again = layout_text([Paragraph("2222")], style, width=900).glyphs
+    assert all(np.array_equal(np.concatenate(a.strokes), np.concatenate(b.strokes)) for a, b in zip(glyphs, again))

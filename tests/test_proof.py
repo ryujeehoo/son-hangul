@@ -44,7 +44,8 @@ def test_misread_aligns_missing_and_extra_letters():
     assert proof.misread("커피드림", "커퍼드림") == [1]
     assert proof.misread("커피드림", "커드림") == [1]
     assert proof.misread("커피드림", "커피!드 림.") == []
-    assert proof.misread("영업2팀", "영업1팀") == [], "숫자는 바꿀 표본이 없어 보지 않는다"
+    assert proof.misread("영업2팀", "영업1팀") == [2]
+    assert proof.misread("영업A팀", "영업B팀") == [], "영문은 바꿀 표본이 없어 보지 않는다"
 
 
 def test_swap_changes_only_that_letter(bank):

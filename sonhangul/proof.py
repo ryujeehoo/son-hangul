@@ -2,7 +2,7 @@
 
 판독기는 PP-OCRv5 korean(PaddleOCR, Apache-2.0)을 ONNX 로 바꾼 것이다. 처음 쓸 때 한 번 내려받는다(13MB).
 판독기도 가끔 틀린다. 그래서 표본을 몇 번 바꿔도 안 읽히는 글자는 고치려 들지 않고 사람에게 알린다.
-숫자와 문장부호는 모양이 하나뿐이라 바꿀 것이 없으므로 한글만 본다.
+문장부호와 영문은 모양이 하나뿐이라 바꿀 것이 없으므로 한글과 숫자만 본다.
 """
 
 from __future__ import annotations
@@ -103,8 +103,12 @@ def read(image: Image.Image) -> str:
     return "".join(chars[k] for k in keep if 0 < k < len(chars))
 
 
+def _checked(ch: str) -> bool:
+    return decompose(ch) is not None or ch in "0123456789"
+
+
 def misread(expected: str, got: str) -> list[int]:
-    """expected 에서 잘못 읽힌 한글의 자리. 빠지거나 끼어든 글자가 있어도 나머지는 맞춰 본다."""
+    """expected 에서 잘못 읽힌 한글과 숫자의 자리. 빠지거나 끼어든 글자가 있어도 나머지는 맞춰 본다."""
     got = "".join(c for c in got if c.isalnum())
     n, m = len(expected), len(got)
     cost = np.zeros((n + 1, m + 1), int)
@@ -123,7 +127,7 @@ def misread(expected: str, got: str) -> list[int]:
             i -= 1
         else:
             j -= 1
-    return [k for k in reversed(wrong) if decompose(expected[k])]
+    return [k for k in reversed(wrong) if _checked(expected[k])]
 
 
 def draw(glyphs, size: float, nib: float) -> Image.Image:
@@ -164,7 +168,7 @@ def chunks(glyphs) -> list[list[int]]:
             out[-1] = out[-1] + w
         else:
             out.append(w)
-    return [c for c in out if any(decompose(glyphs[i].ch) for i in c)]
+    return [c for c in out if any(_checked(glyphs[i].ch) for i in c)]
 
 
 def _check(glyphs, chunk: list[int], size: float, nib: float) -> list[int]:

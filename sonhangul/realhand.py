@@ -7,7 +7,10 @@
 
 from __future__ import annotations
 
+import json
 import math
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -21,7 +24,9 @@ EM = 0.86  # 글자 높이의 중앙값(em). 폰트 글씨와 크기를 맞춘�
 GAP = 0.13
 SPACE = 0.40  # 어절 사이 거리
 
-# 표본에 없는 숫자와 기호. (x, y) 는 글자 높이의 배수, y 는 가운데가 0 이고 아래가 +.
+DIGITS = Path(__file__).parent / "data" / "digits.json"  # 한 사람이 펜으로 쓴 숫자 표본
+
+# 한글 자료에 없는 기호. 숫자는 digits.json 이 없을 때만 쓴다. (x, y) 는 글자 높이의 배수, y 는 가운데가 0 이고 아래가 +.
 _MARKS: dict[str, list[list[tuple[float, float]]]] = {
     "0": [[(.24, -.32), (.08, -.2), (.03, .05), (.1, .28), (.24, .32), (.38, .16), (.4, -.1), (.33, -.28), (.2, -.33)]],
     "1": [[(.1, -.34), (.09, 0), (.06, .33)]],
@@ -162,13 +167,25 @@ def compose_glyph(ch: str, glyphs: dict) -> dict | None:
     return {"strokes": out, "split": (split[0], split[1])}
 
 
+@lru_cache(maxsize=1)
+def digit_samples() -> dict[str, list[dict]]:
+    """숫자마다 실제로 쓴 표본들. 좌표는 _MARKS 와 같은 단위다."""
+    if not DIGITS.is_file():
+        return {}
+    listed = json.loads(DIGITS.read_text(encoding="utf-8"))["glyphs"]
+    return {
+        ch: [{"strokes": [np.c_[np.array(s, float), np.ones(len(s))] for s in strokes], "split": None} for strokes in samples]
+        for ch, samples in listed.items()
+    }
+
+
 class RealHand:
     def __init__(self, rng: np.random.Generator, messiness: float, flow: float = 0.0, tidy: float = 0.0):
         self.flow = flow
         self.tidy = tidy
         self.sorted: dict[str, list[dict]] = {}
         bank = load_bank()
-        self.glyphs = bank["glyphs"]
+        self.glyphs = {**bank["glyphs"], **digit_samples()}
         self.weak = bank.get("weak", set())
         self.uncertain: set[str] = set()
         self.rng = rng
@@ -183,9 +200,7 @@ class RealHand:
 
         swap 이 있으면 원래 고른 것 대신 그만큼 뒤의 다른 표본을 준다. 난수와 기록은 그대로 두어 다른 글자가 바뀌지 않는다.
         """
-        samples = self.glyphs.get(ch) if ch not in _MARKS or ch == "." else None
-        if ch == ".":
-            samples = None
+        samples = self.glyphs.get(ch) if ch not in _MARKS or ch.isdigit() else None
         if ch in self.weak or (not samples and decompose(ch)):
             self.uncertain.add(ch)  # 판독기로 확인하지 못한 글자
         if not samples:

@@ -27,8 +27,8 @@ handwrite render "올해도 고마웠어요." --font nanum-pen -o font.png   # �
 ```
 
 - 처음 한 번 자료(35MB)를 내려받아 준비합니다. 내려받은 뒤 10초쯤 걸리고, 그다음부터는 바로 됩니다.
-- 표본에 없는 글자는 그 사람이 쓴 자모를 모아 만듭니다. "뷁"처럼 거의 안 쓰는 글자는 엉성합니다. 숫자와 기호는 자료에 없어 따로 만든 획을 쓰고, 영문은 폰트로 대신합니다.
-- **출처 표시가 필요합니다**(CC BY-SA 4.0): *Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0*. 제공자는 제품에 써도 된다고 밝혔지만, 인쇄한 카드에도 출처 표시나 같은 조건이 필요한지는 분명하지 않습니다. 회사에서 대량으로 쓰기 전에 확인하세요. 조건이 부담되면 `--font nanum-pen` 처럼 폰트 글씨체를 쓰면 됩니다.
+- 표본에 없는 글자는 그 사람이 쓴 자모를 모아 만듭니다. "뷁"처럼 거의 안 쓰는 글자는 엉성합니다. 숫자는 다른 사람(한 명)이 펜으로 쓴 것을 쓰고, 기호는 자료에 없어 따로 만든 획을 씁니다. 영문은 폰트로 대신합니다.
+- **출처 표시가 필요합니다**(CC BY-SA 4.0): *Korean Handwriting Strokes by Jonathan Baudanza (hangul.ink), handwriting by Jo YW, CC BY-SA 4.0*. 숫자는 *Pen-Based Recognition of Handwritten Digits, E. Alpaydin and F. Alimoglu, UCI Machine Learning Repository, [doi:10.24432/C5MG6K](https://doi.org/10.24432/C5MG6K), CC BY 4.0* 에서 골라 다듬었습니다. 제공자는 제품에 써도 된다고 밝혔지만, 인쇄한 카드에도 출처 표시나 같은 조건이 필요한지는 분명하지 않습니다. 회사에서 대량으로 쓰기 전에 확인하세요. 조건이 부담되면 `--font nanum-pen` 처럼 폰트 글씨체를 쓰면 됩니다.
 - 실존하는 한 분의 글씨입니다. 그분이 직접 쓴 것처럼 속이는 데 쓰지 마세요.
 
 ### 스타일 고르기 (`--style`)
@@ -53,7 +53,7 @@ handwrite batch --messages out/messages.csv --style tidy --page a6 -o out
 카드를 쓰고 나면 기계가 글자를 다시 읽어 보고, 틀리게 읽힌 글자만 다른 모양으로 고쳐 씁니다. 줄바꿈과 나머지 글자는 그대로입니다. 끝까지 못 읽은 글자는 어느 낱말인지 화면과 `report.csv` 에 알려 줍니다. 장당 0.2~2초쯤 더 걸리고, 처음 한 번 판독기(13MB, [PP-OCRv5 korean](https://huggingface.co/monkt/paddleocr-onnx), Apache-2.0)를 내려받습니다. 끄려면 `--no-proof` 를 붙이세요.
 
 - 편지 문장 24줄로 재 보니 잘못 읽힌 글자는 `basic` 0.8%, `neat`·`tidy`·`flow` 0.6% 였습니다. 같은 판독기가 손글씨 폰트도 0.9~1.4% 틀리게 읽습니다. 폰트만큼 읽힌다는 뜻이지, 틀린 글자가 전혀 없다는 뜻은 아닙니다([자세히](docs/handwriting-analysis.md)).
-- "빕니다"의 "빕"처럼 판독기가 원래 못 읽는 글자는 확인하지 못하고 넘어갑니다. 숫자, 영문, 폰트 글씨체도 검수하지 않습니다.
+- "빕니다"의 "빕"처럼 판독기가 원래 못 읽는 글자는 확인하지 못하고 넘어갑니다. 영문, 기호, 폰트 글씨체도 검수하지 않습니다.
 - 대량으로 인쇄하기 전에는 몇 장을 눈으로 확인하세요.
 
 ### 여러 버전으로 뽑아 고르기
