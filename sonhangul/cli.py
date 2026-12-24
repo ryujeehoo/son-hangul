@@ -10,7 +10,7 @@ from pathlib import Path
 from . import __version__
 from .config import Settings, load_env
 from .errors import SonError
-from .fonts import DEFAULT_FONT, FONTS, REAL_FONT, REAL_NAME, download_font, font_path
+from .fonts import DEFAULT_FONT, FONTS, MY_PREFIX, REAL_FONT, REAL_NAME, download_font, font_path
 from .habits import PRESETS, Habits, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen, parse_color
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
@@ -28,6 +28,7 @@ def _add_style_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("글씨")
     g.add_argument("--font", choices=[REAL_FONT, *sorted(FONTS)],
                    help=f"글씨체 (기본 {DEFAULT_FONT}). {REAL_FONT} 은 폰트가 아니라 실제 사람이 쓴 획으로 쓴다")
+    g.add_argument("--hand", metavar="이름", help="쓰기 종이로 넣은 내 글씨로 쓴다(handwrite hand 참고)")
     g.add_argument("--pen", default=DEFAULT_PEN, choices=sorted(PENS), help=f"펜 (기본 {DEFAULT_PEN})")
     g.add_argument("--color", help="잉크 색. #1a2b3c 또는 26,43,60 (기본: 펜마다 다름)")
     g.add_argument("--size", type=float, help="글씨 크기(px). 용지를 고르면 대신 --size-mm 을 쓰는 편이 쉽다")
@@ -66,6 +67,14 @@ def _add_style_args(p: argparse.ArgumentParser) -> None:
 
 def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageOptions]:
     pen = get_pen(args.pen, parse_color(args.color) if args.color else None)
+    font = args.font
+    if args.hand:
+        from .myhand import hand_path, load_hand
+
+        if args.font:
+            raise SonError("--hand 와 --font 는 같이 쓸 수 없습니다.")
+        load_hand(args.hand)
+        font = MY_PREFIX + hand_path(args.hand).stem
     dpi = args.dpi
     margin = None
     if args.page:
@@ -90,14 +99,14 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
         width=args.glyph_width, slant=args.slant,
     )
     style = HandStyle(
-        font=args.font or DEFAULT_FONT, size=float(size),
+        font=font or DEFAULT_FONT, size=float(size),
         messiness=1.0, wobble=1.0, habits=habits, seed=args.seed,
     )
     chosen, styled_pen = apply_style(args.style, style, pen)
     # 직접 준 값은 스타일보다 앞선다.
     style = replace(
         chosen,
-        font=args.font or chosen.font,
+        font=font or chosen.font,
         line_height=args.line_height or chosen.line_height,
         messiness=chosen.messiness if args.messiness is None else max(0.0, args.messiness),
         wobble=chosen.wobble if args.wobble is None else max(0.0, args.wobble),
@@ -109,6 +118,12 @@ def _style_and_options(args, *, for_pdf: bool) -> tuple[HandStyle, object, PageO
         from .penbank import ATTRIBUTION
 
         log(f"글씨 출처(나눠 줄 때 표시): {ATTRIBUTION}")
+    elif args.hand:
+        from .myhand import digits_missing
+        from .penbank import DIGITS_ATTRIBUTION
+
+        if digits_missing(args.hand):
+            log(f"이 글씨에 없는 숫자는 다른 사람 글씨로 씁니다. 출처(나눠 줄 때 표시): {DIGITS_ATTRIBUTION}")
     options = PageOptions(
         width=width, height=height, margin=margin, paper=paper,
         valign=valign, fit=not args.no_fit, dpi=dpi, proof=not args.no_proof,
@@ -284,6 +299,44 @@ def cmd_fonts(args) -> int:
     return 0
 
 
+def cmd_hand(args) -> int:
+    from . import myhand
+
+    if args.what == "sheet":
+        print(myhand.save_sheets(args.output))
+        log("실제 크기(100%)로 인쇄해 펜으로 쓰고, 네 귀퉁이가 다 나오게 사진을 찍어 주세요.")
+        log("그다음: handwrite hand add 이름 사진1.jpg 사진2.jpg")
+    elif args.what == "add":
+        consent = args.consent
+        if not consent and sys.stdin.isatty():
+            log(myhand.CONSENT)
+            consent = input("맞으면 '네' 를 입력하세요: ").strip() in ("네", "예", "y", "yes")
+        path, reports = myhand.add_photos(args.name, args.photos, consent=consent, fresh=args.fresh, keep=args.keep or "")
+        for r in reports:
+            log(f"{r.path}: {r.describe()}")
+        image = myhand.check_path(args.name)
+        myhand.check_image(args.name).save(image)
+        if 0 not in {r.sheet for r in reports} and args.fresh:
+            log("주의: 첫 장이 없으면 만들지 못하는 글자가 많습니다.")
+        log(f"확인 그림: {image}\n잘못 배운 글자는 handwrite hand drop {path.stem} 글자들 로 지우세요.")
+        log(f"쓰기: handwrite render \"고맙습니다\" --hand {path.stem} -o out/card.png")
+        print(path)
+    elif args.what == "drop":
+        gone = myhand.drop_letters(args.name, args.letters)
+        print("지운 글자: " + (" ".join(gone) or "없음"))
+    elif args.what == "delete":
+        path = myhand.delete_hand(args.name)
+        print(f"지웠습니다: {path}")
+    else:
+        names = myhand.list_hands()
+        for name in names:
+            written = myhand.load_hand(name)["glyphs"].written
+            print(f"{name}  글자 {len(written)}종, 표본 {sum(map(len, written.values()))}개")
+        if not names:
+            print("아직 없습니다. handwrite hand sheet 로 쓰기 종이를 만들어 시작하세요.")
+    return 0
+
+
 def cmd_list(args) -> int:
     print("펜:")
     for key, pen in PENS.items():
@@ -385,6 +438,24 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("fonts", help="쓸 수 있는 손글씨 폰트")
     p.add_argument("--download", action="store_true", help="전부 미리 내려받는다")
     p.set_defaults(func=cmd_fonts)
+
+    p = sub.add_parser("hand", help="내 글씨 넣기: 쓰기 종이를 인쇄해 쓰고 사진으로 올린다")
+    hand = p.add_subparsers(dest="what", required=True)
+    q = hand.add_parser("sheet", help="쓰기 종이(PDF, A4 세 장)를 만든다")
+    q.add_argument("-o", "--output", default="쓰기종이.pdf")
+    q = hand.add_parser("add", help="쓴 종이의 사진으로 글씨를 만들거나 보탠다")
+    q.add_argument("name", help="글씨 이름. 예: 대표님")
+    q.add_argument("photos", nargs="+", help="사진(JPG, PNG)")
+    q.add_argument("--consent", action="store_true", help="내 글씨이거나 글씨 주인의 허락을 받았음을 확인한다")
+    q.add_argument("--fresh", action="store_true", help="이미 있는 글씨를 버리고 새로 만든다")
+    q.add_argument("--keep", metavar="글자들", help="기계가 잘못 읽어도 그대로 배울 글자(직접 보고 맞는 것만)")
+    q = hand.add_parser("drop", help="잘못 배운 글자를 지운다")
+    q.add_argument("name")
+    q.add_argument("letters", help="지울 글자들. 예: 뵈꼼")
+    q = hand.add_parser("delete", help="글씨를 통째로 지운다")
+    q.add_argument("name")
+    hand.add_parser("list", help="넣어 둔 글씨 목록")
+    p.set_defaults(func=cmd_hand)
 
     p = sub.add_parser("models", help="NVIDIA 카탈로그에서 지금 쓸 수 있는 모델 이름")
     p.set_defaults(func=cmd_models)

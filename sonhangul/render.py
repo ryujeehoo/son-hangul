@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .fonts import DEFAULT_FONT, REAL_FONT, FontChain
+from .fonts import DEFAULT_FONT, FontChain, is_strokes
 from .habits import Habits, apply_habits, segments_for
 from .ink import Pen, apply_tone, shape_glyph
 from .jamo import decompose
@@ -159,7 +159,7 @@ def layout_text(
 ) -> Layout:
     """문단을 손글씨처럼 배치한다. baselines 를 주면(줄 노트) first_line 번째 줄부터 그 위에 쓴다."""
     rng = rng or np.random.default_rng(style.seed)
-    if style.font == REAL_FONT:
+    if is_strokes(style.font):
         from .realhand import layout_real
 
         return layout_real(

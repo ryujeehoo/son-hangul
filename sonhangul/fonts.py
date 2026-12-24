@@ -59,15 +59,28 @@ FONTS: dict[str, FontInfo] = {
     ]
 }
 
+# 쓰기 종이(myhand.py)의 안내 글자. 손글씨가 아니므로 글씨체 목록에는 넣지 않는다.
+PRINT_FONT = "nanum-gothic"
+_PRINT = FontInfo(PRINT_FONT, "나눔고딕 (Nanum Gothic)", "NanumGothic-Regular.ttf",
+                  "nanumgothic/NanumGothic-Regular.ttf", "SIL OFL 1.1", "쓰기 종이의 안내 글자.")
+
 # 폰트가 아니라 실제 사람이 쓴 획으로 쓰는 글씨(penbank.py, realhand.py).
 REAL_FONT = "real"
 DEFAULT_FONT = REAL_FONT
+MY_PREFIX = "my:"  # "my:이름" 은 쓰기 종이로 넣은 내 글씨(myhand.py)
 REAL_NAME = "실제 손글씨 (Jo YW 님이 스마트펜으로 쓴 획)"
 # 글자가 없을 때 차례로 찾아볼 폰트. 완성형 11,172자를 거의 다 가진 폰트 위주.
 FALLBACK_ORDER = ["nanum-pen", "hi-melody", "gamja", "poor-story", "single-day"]
 
 
+def is_strokes(font: str) -> bool:
+    """윤곽선 폰트가 아니라 사람이 쓴 획으로 쓰는 글씨인지."""
+    return font == REAL_FONT or font.startswith(MY_PREFIX)
+
+
 def font_path(key: str) -> Path:
+    if key == PRINT_FONT:
+        return font_dir() / _PRINT.filename
     if key not in FONTS:
         raise SonError(f"모르는 폰트입니다: {key}\n쓸 수 있는 폰트: {', '.join(FONTS)}")
     return font_dir() / FONTS[key].filename
@@ -78,7 +91,7 @@ def download_font(key: str, *, quiet: bool = False) -> Path:
     target = font_path(key)
     if target.is_file():
         return target
-    info = FONTS[key]
+    info = _PRINT if key == PRINT_FONT else FONTS[key]
     url = f"{GOOGLE_FONTS_RAW}/{info.path}"
     target.parent.mkdir(parents=True, exist_ok=True)
     if not quiet:

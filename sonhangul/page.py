@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 
 from .errors import SonError
-from .fonts import REAL_FONT
+from .fonts import is_strokes
 from .ink import Pen
 from .paper import DEFAULT_PAPER, composite, get_paper, make_paper
 from .render import HandStyle, Layout, Paragraph, layout_text, render_ink
@@ -137,7 +137,7 @@ def render_page(
         size *= 0.93
         shrunk = True
 
-    if options.proof and style.font == REAL_FONT:
+    if options.proof and is_strokes(style.font):
         from .proof import proofread
 
         try:

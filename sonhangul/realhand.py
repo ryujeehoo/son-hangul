@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .fonts import FontChain
+from .fonts import MY_PREFIX, REAL_FONT, FontChain
 from .jamo import decompose, layout_of
 from .penbank import load_bank
 
@@ -23,6 +23,7 @@ EM = 0.86  # 글자 높이의 중앙값(em). 폰트 글씨와 크기를 맞춘�
 # 중앙값을 그대로 쓰면 펜 굵기(약 0.07) 때문에 획이 붙어 뭉쳐 보여서 넓은 쪽에 맞췄다.
 GAP = 0.13
 SPACE = 0.40  # 어절 사이 거리
+MY_GAP = 0.23  # 내 글씨는 한 칸에 한 글자씩 쓴 것이라 원래 간격을 모른다. 붙어 보이지 않게 넉넉히 둔다.
 
 DIGITS = Path(__file__).parent / "data" / "digits.json"  # 한 사람이 펜으로 쓴 숫자 표본
 
@@ -180,12 +181,20 @@ def digit_samples() -> dict[str, list[dict]]:
 
 
 class RealHand:
-    def __init__(self, rng: np.random.Generator, messiness: float, flow: float = 0.0, tidy: float = 0.0):
+    def __init__(self, rng: np.random.Generator, messiness: float, flow: float = 0.0, tidy: float = 0.0,
+                 font: str = REAL_FONT):
         self.flow = flow
         self.tidy = tidy
         self.sorted: dict[str, list[dict]] = {}
-        bank = load_bank()
-        self.glyphs = {**bank["glyphs"], **digit_samples()}
+        self.font = font
+        if font.startswith(MY_PREFIX):
+            from .myhand import load_hand
+
+            bank = load_hand(font[len(MY_PREFIX):])
+            self.glyphs = bank["glyphs"]
+        else:
+            bank = load_bank()
+            self.glyphs = {**bank["glyphs"], **digit_samples()}
         self.weak = bank.get("weak", set())
         self.uncertain: set[str] = set()
         self.rng = rng
@@ -200,12 +209,13 @@ class RealHand:
 
         swap 이 있으면 원래 고른 것 대신 그만큼 뒤의 다른 표본을 준다. 난수와 기록은 그대로 두어 다른 글자가 바뀌지 않는다.
         """
-        samples = self.glyphs.get(ch) if ch not in _MARKS or ch.isdigit() else None
+        mine = self.font != REAL_FONT  # 내 글씨는 문장부호도 직접 쓴 것이 있으면 그것을 쓴다
+        samples = self.glyphs.get(ch) if mine or ch not in _MARKS or ch.isdigit() else None
         if ch in self.weak or (not samples and decompose(ch)):
             self.uncertain.add(ch)  # 판독기로 확인하지 못한 글자
         if not samples:
             if ch not in self.made:
-                self.made[ch] = compose_glyph(ch, self.glyphs) or self._mark(ch)
+                self.made[ch] = (None if mine else compose_glyph(ch, self.glyphs)) or self._mark(ch)
             return self.made[ch]
         everything = samples
         if self.tidy > 0:
@@ -314,16 +324,18 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
     from .render import Layout, PlacedGlyph, _wrap
 
     size, m, wob, habits = style.size, style.messiness, style.wobble, style.habits
+    near = GAP if style.font == REAL_FONT else MY_GAP
+    space = SPACE + near - GAP
     unit = size * EM  # 글자 높이 1 에 해당하는 px
     top, right, bottom, left = margin
     max_w = width - left - right
     line_h = style.line_height * size
-    hand = RealHand(rng, m, style.flow, style.tidy)
+    hand = RealHand(rng, m, style.flow, style.tidy, style.font)
     track = (style.tracking + habits.spacing) / EM
     slant = habits.slant if habits.slant is not None else (style.slant if style.slant is not None else 0.0)
     calm = {"cho": 1.0, "jung": 1.0, "jong": 1.0}
 
-    widths: dict[str, float] = {" ": SPACE}
+    widths: dict[str, float] = {" ": space}
 
     def expand(text: str) -> str:
         return "".join(_ALIAS.get(c, c) for c in text)
@@ -332,9 +344,9 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
         total = 0.0
         for ch in s:
             if ch not in widths:
-                samples = hand.glyphs.get(ch) or [compose_glyph(ch, hand.glyphs) or hand._mark(ch)]
+                samples = hand.glyphs.get(ch) or [(style.font == REAL_FONT and compose_glyph(ch, hand.glyphs)) or hand._mark(ch)]
                 w = [float(np.concatenate(g.get("strokes") or g["contours"])[:, 0].max()) for g in samples if g]
-                widths[ch] = (float(np.median(w)) + 0.03 + 0.05 * style.tidy) * habits.width + track if w else 0.4
+                widths[ch] = (float(np.median(w)) + 0.03 + near - GAP + 0.05 * style.tidy) * habits.width + track if w else 0.4
             total += widths[ch]
         return total * unit
 
@@ -366,7 +378,7 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
         before_mark = False
         for ch in text:
             if ch == " ":
-                gap += SPACE * rng.uniform(0.88, 1.15)
+                gap += space * rng.uniform(0.88, 1.15)
                 continue
             sample = hand.pick(ch, style.swaps.get(len(placed) + len(items), 0))
             if sample is None:
@@ -405,10 +417,11 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
                 if gap > 0:
                     x += prev_w + gap + track
                 elif ch in _LOW or ch in ",.!?":
-                    x += prev_w + 0.07
+                    # 내 글씨의 느낌표가 앞 글자에 붙으면 모음 획처럼 읽힌다("안녕!" → "안녱")
+                    x += prev_w + (0.18 if ch in "!?" and style.font != REAL_FONT else 0.07)
                 else:
                     loose = 0.05 if ch in _MARKS or before_mark else 0.0  # 숫자는 붙여 쓰면 읽기 어렵다
-                    x += _advance(prev, dense, prev_w, GAP + loose + 0.05 * style.tidy + rng.normal(0, 0.02) * m) + track
+                    x += _advance(prev, dense, prev_w, near + loose + 0.05 * style.tidy + rng.normal(0, 0.02) * m) + track
             items.append((ch, out, is_stroke, x, gap > 0))
             prev, prev_w, gap = dense, w, 0.0
             before_mark = ch in _MARKS
@@ -439,11 +452,12 @@ def layout_real(paragraphs, style, *, width, height, margin, baselines, first_li
     return Layout(placed, width, height, used, set(hand.missing), overflow, line_index, content, set(hand.uncertain))
 
 
-_HEIGHTS: dict[str, float] = {}
+_HEIGHTS: dict[tuple[str, str], float] = {}
 
 
 def _typical_height(ch: str, hand: RealHand) -> float:
-    if ch not in _HEIGHTS:
+    key = hand.font, ch
+    if key not in _HEIGHTS:
         samples = hand.glyphs.get(ch) or [hand.made.get(ch) or {"strokes": [np.array([[0, -0.5, 1], [0, 0.5, 1]])]}]
-        _HEIGHTS[ch] = float(np.median([np.ptp(np.concatenate(s["strokes"])[:, 1]) for s in samples]))
-    return _HEIGHTS[ch]
+        _HEIGHTS[key] = float(np.median([np.ptp(np.concatenate(s.get("strokes") or s["contours"])[:, 1]) for s in samples]))
+    return _HEIGHTS[key]

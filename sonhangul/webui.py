@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 from dataclasses import replace
 from pathlib import Path
@@ -10,7 +11,8 @@ from .compose import Recipient, compose
 from .config import Settings, load_env
 from .errors import SonError
 from .export import save_pdf, save_png
-from .fonts import DEFAULT_FONT, FONTS, REAL_FONT, REAL_NAME
+from . import myhand
+from .fonts import DEFAULT_FONT, FONTS, MY_PREFIX, REAL_FONT, REAL_NAME
 from .habits import PRESETS, Habits, get_habits
 from .ink import DEFAULT_PEN, PENS, get_pen
 from .page import PAGE_SIZES_MM, PageOptions, letter, mm_to_px, page_pixels, render_page
@@ -55,8 +57,48 @@ def suggest(name, relation, traits, request, tone, length, sender):
     return compose(recipient, Settings.from_env(), variants=3)
 
 
+def font_choices() -> list[tuple[str, str]]:
+    mine = [(f"{name} (내 글씨)", MY_PREFIX + name) for name in myhand.list_hands()]
+    return [(REAL_NAME, REAL_FONT), *mine, *[(i.name, k) for k, i in FONTS.items()]]
+
+
+def learn_hand(name, photos, consent, keep=""):
+    """쓰기 종이 사진으로 글씨를 만들거나 보탠다. (글꼴 이름, 확인 그림, 알림)"""
+    if not consent:
+        raise SonError("글씨 주인의 허락을 확인하는 칸에 체크해 주세요.")
+    if not photos:
+        raise SonError("쓰기 종이를 찍은 사진을 올려 주세요.")
+    path, reports = myhand.add_photos((name or "").strip(), photos, consent=bool(consent), keep=(keep or "").strip())
+    note = "\n".join(f"사진 {n}: {r.describe()}" for n, r in enumerate(reports, 1))
+    return MY_PREFIX + path.stem, myhand.check_image(path.stem), note
+
+
 def build():
     import gradio as gr
+
+    def on_sheet():
+        return str(myhand.save_sheets(Path(tempfile.mkdtemp(prefix="sonhangul_")) / "쓰기종이.pdf"))
+
+    def on_learn(*values):
+        try:
+            key, picture, note = learn_hand(*values)
+        except SonError as exc:
+            raise gr.Error(str(exc)) from exc
+        return gr.update(choices=font_choices(), value=key), picture, note
+
+    def on_drop(name, letters):
+        try:
+            gone = myhand.drop_letters((name or "").strip(), letters or "")
+            return myhand.check_image(name.strip()), "지운 글자: " + (" ".join(gone) or "없음")
+        except SonError as exc:
+            raise gr.Error(str(exc)) from exc
+
+    def on_delete(name):
+        try:
+            myhand.delete_hand((name or "").strip())
+        except SonError as exc:
+            raise gr.Error(str(exc)) from exc
+        return gr.update(choices=font_choices(), value=DEFAULT_FONT), None, f"'{name.strip()}' 글씨를 지웠습니다."
 
     def on_render(*values):
         try:
@@ -87,7 +129,7 @@ def build():
         label = "AI가 쓴 문구" if messages[0].source == "llm" else "미리 적어 둔 문구(API 키 없음: 받는 사람 특징이 들어가지 않습니다)"
         return gr.update(choices=[m.text for m in messages], value=messages[0].text, label=label), messages[0].text
 
-    with gr.Blocks(title="son-hangul 손글씨") as demo:
+    with gr.Blocks(title="son-hangul 손글씨", analytics_enabled=False, delete_cache=(3600, 3600)) as demo:
         gr.Markdown("# son-hangul\n글을 넣으면 사람이 쓴 것 같은 손글씨로 그려 줍니다.")
         with gr.Row():
             with gr.Column(scale=1):
@@ -100,10 +142,26 @@ def build():
                     length = gr.Radio([("한 줄", "1"), ("두 줄", "2"), ("짧은 편지", "letter")], value="2", label="길이")
                     suggest_btn = gr.Button("문구 만들기")
                     picks = gr.Radio([], label="문구 후보")
+                with gr.Accordion("내 글씨 넣기", open=False):
+                    gr.Markdown("1. 쓰기 종이를 받아 실제 크기(100%)로 인쇄합니다.\n2. 검은 펜으로 칸마다 쓰고, 네 귀퉁이가 다 나오게 찍습니다.\n"
+                                "3. 사진을 올립니다. 글씨와 사진은 이 컴퓨터 밖으로 보내지 않습니다.")
+                    sheet_btn = gr.Button("쓰기 종이 만들기")
+                    sheet_file = gr.File(label="쓰기 종이(PDF)", interactive=False)
+                    hand_name = gr.Textbox(label="글씨 이름", placeholder="대표님")
+                    photos = gr.Files(label="사진(JPG, PNG)", file_types=["image"], type="filepath")
+                    keep = gr.Textbox(label="그대로 배울 글자(선택)", placeholder="기계가 잘못 읽어 뺀 글자 가운데 제대로 쓴 것")
+                    consent = gr.Checkbox(label=myhand.CONSENT, value=False)
+                    learn_btn = gr.Button("내 글씨 만들기", variant="primary")
+                    learn_note = gr.Textbox(label="읽은 결과", lines=6, interactive=False)
+                    letters = gr.Textbox(label="잘못 배운 글자 지우기", placeholder="뵈꼼")
+                    with gr.Row():
+                        drop_btn = gr.Button("이 글자들 지우기")
+                        delete_btn = gr.Button("글씨 통째로 지우기", variant="stop")
+                    check = gr.Image(label="확인 그림: 작은 글자와 다르게 쓴 칸이 없는지 봐 주세요", type="pil", interactive=False)
                 text = gr.Textbox(label="쓸 글", lines=5, value="오늘도 수고 많으셨어요.\n내일 봬요!")
                 to = gr.Textbox(label="받는 사람 줄(선택)", placeholder="민수 님께")
                 sender = gr.Textbox(label="보내는 사람 줄(선택)", placeholder="서연 드림")
-                font = gr.Dropdown([(REAL_NAME, REAL_FONT), *[(i.name, k) for k, i in FONTS.items()]], value=DEFAULT_FONT, label="글씨체")
+                font = gr.Dropdown(font_choices(), value=DEFAULT_FONT, label="글씨체")
                 pen = gr.Dropdown([(p.name, k) for k, p in PENS.items()], value=DEFAULT_PEN, label="펜")
                 paper = gr.Dropdown([(p.name, k) for k, p in PAPERS.items()], value=DEFAULT_PAPER, label="종이")
                 page_name = gr.Dropdown([FREE_SIZE, *PAGE_SIZES_MM], value="a6", label="용지")
@@ -124,6 +182,10 @@ def build():
                 note = gr.Markdown()
 
         inputs = [text, to, sender, font, pen, paper, page_name, size_mm, messiness, seed, habit, wobble, look]
+        sheet_btn.click(on_sheet, None, sheet_file)
+        learn_btn.click(on_learn, [hand_name, photos, consent, keep], [font, check, learn_note])
+        drop_btn.click(on_drop, [hand_name, letters], [check, learn_note])
+        delete_btn.click(on_delete, hand_name, [font, check, learn_note])
         render_btn.click(on_render, inputs, [image, files, note])
         look.change(
             lambda k: tuple(1.0 if v is None else v for v in (STYLES[k].messiness, STYLES[k].wobble)),
@@ -135,6 +197,7 @@ def build():
 
 
 def launch(host: str = "127.0.0.1", port: int = 7860) -> None:
+    os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")  # 글씨와 명단을 다루므로 밖으로 아무 통계도 보내지 않는다
     try:
         import gradio  # noqa: F401
     except ImportError as exc:

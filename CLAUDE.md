@@ -15,6 +15,7 @@ pip install -e ".[dev]"        # 웹 화면까지: ".[web]"
 pytest -q                      # 폰트를 못 받으면 해당 테스트는 skip
 handwrite render "문장" -o out.png
 handwrite compose --name 김하늘 --traits "..." --variants 3   # 키 없으면 미리 적어 둔 문구
+handwrite hand sheet -o 쓰기종이.pdf   # 내 글씨: hand add 이름 사진… → render --hand 이름
 handwrite batch examples/recipients.csv --page a6 --compose-only -o out
 ```
 
@@ -28,6 +29,8 @@ handwrite batch examples/recipients.csv --page a6 --compose-only -o out
 | `sonhangul/proof.py` | 자동 검수: 쓴 글자를 판독기로 다시 읽어 틀린 것만 다른 표본으로 바꿈(`--no-proof` 로 끔) |
 | `sonhangul/strokesplit.py` | 줄 단위 획을 글자로 나누기. 위 목록을 다시 만들 때만 씀 |
 | `sonhangul/versions.py` | 글씨 스타일 10가지: 하나 고르기(`--style neat`), 모두 뽑기(`render --versions`) |
+| `sonhangul/scan.py` | 쓰기 종이 사진: 귀퉁이 찾기, 펴기, 잉크를 획으로 바꾸기(numpy·Pillow 만) |
+| `sonhangul/myhand.py` | 내 글씨(`--hand`, `my:이름`): 쓰기 종이, 허락 확인, 칸마다 판독, 자모 나누기, 안 쓴 글자 만들기 |
 | `sonhangul/fonts.py` | 폰트 글씨체 다운로드·관리 (`fonts/_downloads/`) |
 | `sonhangul/jamo.py`, `habits.py` | 자모 분해, 버릇(`--habit`: 자음 크기·모음 길이·기울기 등) |
 | `sonhangul/noise.py`, `ink.py`, `paper.py` | 흐트러짐·줄 흔들림, 펜 질감, 종이 |
@@ -42,5 +45,6 @@ handwrite batch examples/recipients.csv --page a6 --compose-only -o out
 - `--seed` 가 같으면 결과가 같아야 한다. 무작위성은 시드에서만 나오게 한다.
 - `real` 글씨체는 CC BY-SA 4.0 (Korean Handwriting Strokes, Jonathan Baudanza / 글씨 Jo YW). 숫자는 UCI Pen Digits (Alpaydin·Alimoglu, CC BY 4.0). 출처 표시를 지우지 않는다.
 - 실존 인물의 글씨다. 그 사람이 직접 쓴 것처럼 속이는 기능은 만들지 않는다.
-- 커밋 금지: `.env`(API 키), `recipients*.csv`·`messages*.csv`·`out/`(실명 포함), `.cache/`.
+- 내 글씨 기능은 허락 확인(`myhand.CONSENT`) 없이는 글씨를 만들지 않는다. 이 단계를 없애거나 건너뛰게 하지 않는다. 글씨와 사진을 밖으로 보내지 않는다.
+- 커밋 금지: `.env`(API 키), `recipients*.csv`·`messages*.csv`·`out/`(실명 포함), `.cache/`, `hands/`·쓰기 종이 사진(개인의 필적).
 - AI 문구는 특징을 넘겨짚어 없던 일을 지어낼 수 있다. 문구 생성과 카드 생성을 나눠 둔 구조(`--compose-only`)를 유지한다.

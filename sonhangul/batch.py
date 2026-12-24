@@ -18,7 +18,7 @@ from .compose import Message, Recipient, compose, normalize_length
 from .config import Settings
 from .errors import SonError
 from .export import PdfWriter, save_pdf, save_png
-from .fonts import REAL_FONT
+from .fonts import is_strokes
 from .ink import Pen
 from .page import PageOptions, letter, render_page
 from .proof import describe_doubts
@@ -211,7 +211,7 @@ def render_cards(
             row.update(status="실패", issues=str(exc).splitlines()[0])
             continue
         fixed += page.layout.fixed
-        issues = check_card(card, page, options.proof and st.font == REAL_FONT)
+        issues = check_card(card, page, options.proof and is_strokes(st.font))
         if issues:
             row.update(status="확인 필요", issues=" / ".join(issues))
         path = outdir / f"{card.no:03d}_{_safe_name(card.name)}.{fmt}"
